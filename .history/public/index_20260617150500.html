@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>대법원 경매 대시보드</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 32px 20px;
+    }
+
+    .container { max-width: 1000px; margin: 0 auto; }
+
+    h1 { font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .subtitle { font-size: 13px; color: #64748b; margin-bottom: 24px; }
+
+    /* ── 액션 바 ── */
+    .bx_action {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .btn_parse {
+      padding: 10px 24px;
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn_parse:hover { background: #2563eb; }
+    .btn_parse:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+    .btn_stop {
+      padding: 10px 24px;
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn_stop:hover { background: #b91c1c; }
+    .btn_stop:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+    /* ── 크롤 상태 카드 ── */
+    .bx_crawl_status {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 16px;
+    }
+
+    .row_status_header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .dot_status {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #475569;
+      flex-shrink: 0;
+    }
+    .dot_status.running {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e88;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    .txt_crawl_state { font-size: 14px; font-weight: 600; color: #e2e8f0; }
+    .txt_crawl_date { font-size: 12px; color: #64748b; margin-left: auto; }
+
+    .bx_use_types {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .card_use_type {
+      background: #0f1117;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .card_use_type .tit_use {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .badge_current {
+      font-size: 10px;
+      background: #1d4ed8;
+      color: #93c5fd;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .row_progress {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .txt_page { font-size: 13px; font-weight: 600; color: #e2e8f0; }
+    .txt_items { font-size: 12px; color: #22c55e; }
+
+    .progress_bar_wrap {
+      height: 4px;
+      background: #334155;
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress_bar_fill {
+      height: 100%;
+      background: #3b82f6;
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+    .row_crawl_counts {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #1e293b;
+    }
+    .count_metric .label {
+      display: block;
+      font-size: 10px;
+      color: #64748b;
+      margin-bottom: 2px;
+    }
+    .count_metric .value {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+    .count_metric .value.new { color: #22c55e; }
+    .count_metric .value.fail { color: #f59e0b; }
+    .count_metric .value.update { color: #38bdf8; }
+
+    /* ── 로그 패널 ── */
+    .bx_logs {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 20px;
+    }
+    .tit_logs {
+      padding: 12px 18px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .list_logs {
+      padding: 10px 0;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .list_logs::-webkit-scrollbar { width: 4px; }
+    .list_logs::-webkit-scrollbar-track { background: transparent; }
+    .list_logs::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+
+    .item_log {
+      padding: 4px 18px;
+      font-size: 12px;
+      font-family: 'Consolas', 'D2Coding', monospace;
+      color: #94a3b8;
+      line-height: 1.6;
+    }
+    .item_log:first-child { color: #e2e8f0; }
+    .item_log.log_done { color: #22c55e; }
+    .item_log.log_err { color: #f87171; }
+
+    /* ── 요약 카드 ── */
+    .bx_summary {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .card_count {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 16px 20px;
+      border: 1px solid #334155;
+      min-width: 110px;
+    }
+    .card_count .num { font-size: 28px; font-weight: 700; line-height: 1; margin-bottom: 4px; }
+    .card_count .tit { font-size: 12px; color: #64748b; }
+
+    /* ── 경매 목록 ── */
+    .bx_list { display: flex; flex-direction: column; gap: 8px; }
+
+    .item_auction {
+      background: #1e293b;
+      border-radius: 10px;
+      padding: 16px 18px;
+      border: 1px solid #334155;
+      border-left: 3px solid #22c55e;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px;
+      align-items: start;
+    }
+    .item_auction.fail { border-left-color: #f59e0b; }
+
+    .case_num { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+    .address { font-size: 14px; font-weight: 600; color: #e2e8f0; margin-bottom: 2px; }
+    .use_type { font-size: 12px; color: #94a3b8; }
+
+    .bx_price { text-align: right; }
+    .price { font-size: 15px; font-weight: 700; color: #e2e8f0; margin-bottom: 4px; }
+
+    .badge_status {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 20px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge_status.new { background: #14532d; color: #22c55e; }
+    .badge_status.fail { background: #422006; color: #f59e0b; }
+
+    .sale_date { font-size: 11px; color: #64748b; margin-top: 3px; }
+
+    .bx_empty {
+      text-align: center;
+      padding: 48px 20px;
+      color: #475569;
+      font-size: 13px;
+      line-height: 1.8;
+    }
+
+    .bx_search_info {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
+    }
+    .search_tag {
+      font-size: 12px;
+      color: #64748b;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 4px 10px;
+    }
+    .search_tag strong { color: #94a3b8; font-weight: 600; margin-left: 4px; }
+
+    .bx_conditions {
+      display: flex;
+      gap: 20px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .condition_item { display: flex; align-items: center; gap: 6px; }
+    .condition_label { font-size: 11px; color: #64748b; }
+    .condition_value { font-size: 12px; font-weight: 600; color: #94a3b8; }
+
+    .txt_section {
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+      margin-bottom: 10px;
+      letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 760px) {
+      .bx_use_types { grid-template-columns: 1fr; }
+      .row_crawl_counts { grid-template-columns: repeat(2, 1fr); }
+      .txt_items { width: 100%; text-align: left; margin-top: 4px; }
+      .row_progress { flex-wrap: wrap; gap: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>대법원 경매 대시보드</h1>
+    <p class="subtitle">신건/유찰1회 물건 수집 현황</p>
+
+    <div class="bx_search_info">
+      <span class="search_tag">날짜 <strong id="cond_date2">—</strong></span>
+      <span class="search_tag">법원 <strong>전체</strong></span>
+      <span class="search_tag">용도 <strong>토지 + 건물</strong></span>
+      <span class="search_tag">유찰횟수 <strong>전체 ~ 1회</strong></span>
+    </div>
+
+    <div class="bx_action">
+      <button class="btn_parse" id="btn_parse" onclick="startCrawl()">파싱 시작</button>
+      <button class="btn_stop" id="btn_stop" onclick="stopCrawl()" disabled>크롤링 중지</button>
+    </div>
+
+    <!-- 크롤 상태 -->
+    <div class="bx_crawl_status">
+      <div class="row_status_header">
+        <div class="dot_status" id="dot_status"></div>
+        <span class="txt_crawl_state" id="txt_crawl_state">대기 중</span>
+        <span class="txt_crawl_date" id="txt_crawl_date"></span>
+      </div>
+      <div class="bx_conditions">
+        <div class="condition_item"><span class="condition_label">날짜</span><span class="condition_value" id="cond_date">—</span></div>
+        <div class="condition_item"><span class="condition_label">법원</span><span class="condition_value" id="cond_court">전체</span></div>
+        <div class="condition_item"><span class="condition_label">용도</span><span class="condition_value" id="cond_use">토지 + 건물</span></div>
+        <div class="condition_item"><span class="condition_label">유찰횟수</span><span class="condition_value" id="cond_flbd">전체 ~ 1회</span></div>
+      </div>
+      <div class="bx_use_types">
+        <div class="card_use_type" id="card_토지">
+          <div class="tit_use">토지 <span class="badge_current" id="badge_토지" style="display:none;">진행 중</span></div>
+          <div class="row_progress">
+            <span class="txt_page" id="page_토지">— / —</span>
+            <span class="txt_items" id="items_토지"></span>
+          </div>
+          <div class="progress_bar_wrap"><div class="progress_bar_fill" id="bar_토지" style="width:0%"></div></div>
+          <div class="row_crawl_counts">
+            <div class="count_metric"><span class="label">총페이지</span><span class="value" id="total_토지">—</span></div>
+            <div class="count_metric"><span class="label">신건</span><span class="value new" id="new_토지">—</span></div>
+            <div class="count_metric"><span class="label">유찰1회</span><span class="value fail" id="fail_토지">—</span></div>
+            <div class="count_metric"><span class="label">DB신규</span><span class="value new" id="dbnew_토지">—</span></div>
+            <div class="count_metric"><span class="label">DB업데이트</span><span class="value update" id="dbupdate_토지">—</span></div>
+          </div>
+        </div>
+        <div class="card_use_type" id="card_건물">
+          <div class="tit_use">건물 <span class="badge_current" id="badge_건물" style="display:none;">진행 중</span></div>
+          <div class="row_progress">
+            <span class="txt_page" id="page_건물">— / —</span>
+            <span class="txt_items" id="items_건물"></span>
+          </div>
+          <div class="progress_bar_wrap"><div class="progress_bar_fill" id="bar_건물" style="width:0%"></div></div>
+          <div class="row_crawl_counts">
+            <div class="count_metric"><span class="label">총페이지</span><span class="value" id="total_건물">—</span></div>
+            <div class="count_metric"><span class="label">신건</span><span class="value new" id="new_건물">—</span></div>
+            <div class="count_metric"><span class="label">유찰1회</span><span class="value fail" id="fail_건물">—</span></div>
+            <div class="count_metric"><span class="label">DB신규</span><span class="value new" id="dbnew_건물">—</span></div>
+            <div class="count_metric"><span class="label">DB업데이트</span><span class="value update" id="dbupdate_건물">—</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 로그 -->
+    <div class="bx_logs">
+      <div class="tit_logs">
+        <span>진행 로그</span>
+        <span id="txt_log_count" style="color:#475569;font-weight:400;"></span>
+      </div>
+      <div class="list_logs" id="list_logs">
+        <div class="item_log" style="color:#475569;">로그가 없습니다.</div>
+      </div>
+    </div>
+
+    <!-- 수집 현황 -->
+    <p class="txt_section">수집된 물건</p>
+    <div class="bx_summary" id="bx_summary" style="display:none;">
+      <div class="card_count">
+        <div class="num" id="num_total" style="color:#3b82f6;">0</div>
+        <div class="tit">전체</div>
+      </div>
+      <div class="card_count">
+        <div class="num" id="num_new" style="color:#22c55e;">0</div>
+        <div class="tit">신건</div>
+      </div>
+      <div class="card_count">
+        <div class="num" id="num_fail" style="color:#f59e0b;">0</div>
+        <div class="tit">유찰 1회</div>
+      </div>
+    </div>
+
+    <div class="bx_list" id="bx_list">
+      <div class="bx_empty">Firestore에서 데이터를 불러오는 중...</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+    import {
+      getFirestore, collection, doc,
+      getDocs, orderBy, query, onSnapshot
+    } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: 'AIzaSyAc58bjCEar4BjXnJQCL_N5KxszR1aNOnA',
+      authDomain: 'auction-e613e.firebaseapp.com',
+      projectId: 'auction-e613e',
+      storageBucket: 'auction-e613e.firebasestorage.app',
+      messagingSenderId: '807486537128',
+      appId: '1:807486537128:web:103b89341082f1aad5f19d',
+      measurementId: 'G-NW4B9FDF99'
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // 오늘 KST 날짜 (항상 클라이언트에서 계산)
+    function todayKST() {
+      const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
+      return d.toISOString().substring(0, 10).replace(/-/g, '.');
+    }
+    const TODAY = todayKST();
+    document.getElementById('cond_date').textContent = TODAY;
+    document.getElementById('cond_date2').textContent = TODAY;
+
+    // ── 크롤 상태 실시간 구독 ──
+    onSnapshot(doc(db, 'crawl_status', 'current'), (snap) => {
+      if (!snap.exists()) return;
+      const d = snap.data();
+
+      const dotEl = document.getElementById('dot_status');
+      const stateEl = document.getElementById('txt_crawl_state');
+      const dateEl = document.getElementById('txt_crawl_date');
+
+      // updatedAt 기준 10분 이상 업데이트 없으면 stuck으로 판단
+      const updatedAt = d.updatedAt?.toDate?.()?.getTime() || 0;
+      const isStuck = d.isRunning && (Date.now() - updatedAt > 10 * 60 * 1000);
+      const isRunning = d.isRunning && !isStuck;
+
+      if (isRunning) {
+        dotEl.className = 'dot_status running';
+        const cp = d.currentPage || 0;
+        const tp = d.currentTotalPages;
+        const ut = d.currentUseType || '';
+        stateEl.textContent = (cp > 0 && tp)
+          ? `크롤링 진행 중 - ${ut} 총 ${tp}페이지 중 ${cp}페이지 진행중`
+          : '크롤링 진행 중';
+        document.getElementById('btn_parse').disabled = true;
+        document.getElementById('btn_stop').disabled = !!d.stopRequested;
+        document.getElementById('btn_stop').textContent = d.stopRequested ? '중지 요청됨' : '크롤링 중지';
+      } else {
+        dotEl.className = 'dot_status';
+        stateEl.textContent = isStuck ? '⚠️ 응답 없음 (10분 초과)' : d.stopped ? '중지됨' : d.error ? `오류: ${d.error}` : d.isRunning === false ? '완료' : '대기 중';
+        document.getElementById('btn_parse').disabled = false;
+        document.getElementById('btn_stop').disabled = true;
+        document.getElementById('btn_stop').textContent = '크롤링 중지';
+      }
+
+      dateEl.textContent = `검색일: ${TODAY}`;
+
+      // 용도별 진행률
+      const useTypes = ['토지', '건물'];
+      useTypes.forEach(ut => {
+        const s = d.stats?.[ut];
+        const isCurrent = d.currentUseType === ut && isRunning;
+        document.getElementById(`badge_${ut}`).style.display = isCurrent ? 'inline' : 'none';
+
+        // 현재 진행 중인 용도: currentPage / currentTotalPages 사용
+        const cp = isCurrent ? (d.currentPage || 0) : (s?.pages || 0);
+        const tp = isCurrent ? d.currentTotalPages : (s?.pages || null);
+        const pct = tp ? Math.min(100, Math.round((cp / tp) * 100)) : 0;
+
+        if (cp > 0 || s) {
+          document.getElementById(`page_${ut}`).textContent =
+            tp ? `${cp} / ${tp} 페이지` : (isCurrent ? `${cp}p 진행 중...` : `${cp}p 완료`);
+          const totalPages = s?.totalPages ?? s?.pages ?? (isCurrent ? d.currentTotalPages : null);
+          const newCount = s?.crawledNewItems ?? s?.newItems ?? 0;
+          const failCount = s?.crawledFailItems ?? 0;
+          const dbNewCount = s?.newItems ?? 0;
+          const dbUpdateCount = s?.updatedItems ?? 0;
+          document.getElementById(`items_${ut}`).textContent =
+            totalPages ? `총 ${totalPages}페이지 · 신건 ${newCount}건 · 1회유찰 ${failCount}건 <br/>DB 신규 ${dbNewCount}건 · 업데이트 ${dbUpdateCount}건` : '';
+          document.getElementById(`bar_${ut}`).style.width = pct + '%';
+        } else if (isCurrent) {
+          document.getElementById(`page_${ut}`).textContent = '준비 중...';
+        }
+
+        const totalPages = s?.totalPages ?? s?.pages ?? (isCurrent ? d.currentTotalPages : null);
+        const newCount = s?.crawledNewItems ?? s?.newItems ?? null;
+        const failCount = s?.crawledFailItems ?? null;
+        const dbNewCount = s?.newItems ?? null;
+        const dbUpdateCount = s?.updatedItems ?? null;
+        document.getElementById(`total_${ut}`).textContent = totalPages ? `${totalPages}p` : '—';
+        document.getElementById(`new_${ut}`).textContent = newCount !== null ? `${newCount}건` : '—';
+        document.getElementById(`fail_${ut}`).textContent = failCount !== null ? `${failCount}건` : '—';
+        document.getElementById(`dbnew_${ut}`).textContent = dbNewCount !== null ? `${dbNewCount}건` : '—';
+        document.getElementById(`dbupdate_${ut}`).textContent = dbUpdateCount !== null ? `${dbUpdateCount}건` : '—';
+      });
+
+      // 로그
+      if (d.logs?.length > 0) {
+        const logEl = document.getElementById('list_logs');
+        document.getElementById('txt_log_count').textContent = `${d.logs.length}건`;
+        logEl.innerHTML = d.logs.map(line => {
+          let cls = 'item_log';
+          if (line.includes('완료') || line.includes('종료')) cls += ' log_done';
+          if (line.includes('오류') || line.includes('실패') || line.includes('반복')) cls += ' log_err';
+          return `<div class="${cls}">${escHtml(line)}</div>`;
+        }).join('');
+      }
+    });
+
+    // ── 경매 목록 실시간 구독 ──
+    onSnapshot(
+      query(collection(db, 'auctions'), orderBy('saleDate', 'asc')),
+      (snap) => {
+        const data = snap.docs.map(d => d.data());
+        renderAuctions(data);
+      }
+    );
+
+    function renderAuctions(data) {
+      const list = document.getElementById('bx_list');
+      const summary = document.getElementById('bx_summary');
+      const newItems = data.filter(d => d.status === 0);
+      const failItems = data.filter(d => d.status === 1);
+
+      document.getElementById('num_total').textContent = data.length;
+      document.getElementById('num_new').textContent = newItems.length;
+      document.getElementById('num_fail').textContent = failItems.length;
+      summary.style.display = data.length > 0 ? 'flex' : 'none';
+
+      if (data.length === 0) {
+        list.innerHTML = '<div class="bx_empty">수집된 데이터가 없습니다.</div>';
+        return;
+      }
+
+      const sorted = [...newItems, ...failItems];
+      list.innerHTML = sorted.map(item => `
+        <div class="item_auction ${item.status === 0 ? '' : 'fail'}">
+          <div>
+            <div class="case_num">${escHtml(item.courtName || '')} · ${escHtml(item.caseNumber || '')} · 물건번호 ${escHtml(item.itemNumber || '')}</div>
+            <div class="address">${escHtml(item.address || '-')}</div>
+            <div class="use_type">${escHtml(item.useType || '-')} · ${escHtml(item.useTypeCategory || '')}</div>
+          </div>
+          <div class="bx_price">
+            <div class="price">${formatPrice(item.minPrice)}</div>
+            <span class="badge_status ${item.status === 0 ? 'new' : 'fail'}">
+              ${item.status === 0 ? '신건' : '유찰 1회'}
+            </span>
+            <div class="sale_date">매각기일 ${escHtml(item.saleDate || '-')}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function formatPrice(price) {
+      if (!price) return '-';
+      const num = parseInt((price + '').replace(/,/g, ''), 10);
+      if (isNaN(num)) return price;
+      if (num >= 100000000) return (num / 100000000).toFixed(1) + '억';
+      if (num >= 10000) return Math.floor(num / 10000) + '만';
+      return price;
+    }
+
+    function escHtml(str) {
+      return (str + '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    window.startCrawl = async () => {
+      document.getElementById('btn_parse').disabled = true;
+      try {
+        await fetch('https://triggermanualcrawler-smgpxezlca-du.a.run.app');
+      } catch (e) {
+        document.getElementById('btn_parse').disabled = false;
+      }
+    };
+
+    window.stopCrawl = async () => {
+      const btn = document.getElementById('btn_stop');
+      btn.disabled = true;
+      btn.textContent = '중지 요청됨';
+      try {
+        await fetch('https://stopcrawler-smgpxezlca-du.a.run.app');
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = '크롤링 중지';
+      }
+    };
+  </script>
+</body>
+</html>
