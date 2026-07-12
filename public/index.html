@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>대법원 경매 대시보드</title>
+  <title>경매 신건 크롤링 대시보드</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -12,12 +12,55 @@
       background: #0f1117;
       color: #e2e8f0;
       min-height: 100vh;
-      padding: 32px 20px;
     }
 
-    .container { max-width: 1000px; margin: 0 auto; }
+    /* ── 헤더 ── */
+    .gnb {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #1a2332;
+      border-bottom: 1px solid #2d3f55;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 56px;
+    }
 
-    h1 { font-size: 20px; font-weight: 700; color: #fff; margin-bottom: 4px; }
+    .tit_gnb {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      text-decoration: none;
+      letter-spacing: -0.01em;
+      margin-right: auto;
+    }
+
+    .gnb_nav {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .link_gnb {
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #64748b;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .link_gnb:hover { background: #253347; color: #cbd5e1; }
+    .link_gnb.active { background: #1d3a5f; color: #93c5fd; font-weight: 600; }
+
+    /* ── 메인 ── */
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      padding: 28px 20px 40px;
+    }
+
     .subtitle { font-size: 13px; color: #64748b; margin-bottom: 24px; }
 
     /* ── 액션 바 ── */
@@ -42,6 +85,7 @@
     }
     .btn_parse:hover { background: #2563eb; }
     .btn_parse:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
     .btn_stop {
       padding: 10px 24px;
       background: #dc2626;
@@ -55,6 +99,27 @@
     }
     .btn_stop:hover { background: #b91c1c; }
     .btn_stop:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
+    .btn_resume {
+      padding: 10px 20px;
+      background: #0d3d2a;
+      color: #22c55e;
+      border: 1px solid #166534;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+      display: none;
+    }
+    .btn_resume:hover { background: #14532d; }
+    .btn_resume:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .txt_resume_info {
+      font-size: 12px;
+      color: #22c55e;
+      opacity: 0.7;
+    }
 
     /* ── 크롤 상태 카드 ── */
     .bx_crawl_status {
@@ -334,29 +399,148 @@
     @media (max-width: 760px) {
       .bx_use_types { grid-template-columns: 1fr; }
       .row_crawl_counts { grid-template-columns: repeat(2, 1fr); }
-      .txt_items { width: 100%; text-align: left; margin-top: 4px; }
-      .row_progress { flex-wrap: wrap; gap: 4px; }
     }
+
+    /* ── 필터 영역 ── */
+    .bx_filter {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 24px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 14px 20px;
+      margin-bottom: 16px;
+    }
+    .filter_group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .lab_filter {
+      font-size: 12px;
+      font-weight: 600;
+      color: #64748b;
+      white-space: nowrap;
+    }
+    .bx_date_range, .bx_flbd {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .bar_range {
+      font-size: 13px;
+      color: #475569;
+      flex-shrink: 0;
+    }
+    .ipt_date {
+      padding: 6px 10px;
+      background: #0f1117;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      color: #e2e8f0;
+      font-size: 13px;
+      outline: none;
+      width: 130px;
+    }
+    .ipt_date:focus { border-color: #3b82f6; }
+    .ipt_date::-webkit-calendar-picker-indicator { filter: invert(0.6); cursor: pointer; }
+    .bx_checkboxes {
+      display: flex;
+      gap: 14px;
+    }
+    .lab_chk {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    .lab_chk input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: #3b82f6;
+      cursor: pointer;
+    }
+    .sel_flbd {
+      padding: 6px 10px;
+      background: #0f1117;
+      border: 1px solid #334155;
+      border-radius: 7px;
+      color: #e2e8f0;
+      font-size: 13px;
+      outline: none;
+      cursor: pointer;
+    }
+    .sel_flbd:focus { border-color: #3b82f6; }
+    .txt_filter_error {
+      display: none;
+      font-size: 12px;
+      color: #f87171;
+      margin-top: -10px;
+      margin-bottom: 8px;
+      padding-left: 2px;
+    }
+    .ipt_date.error { border-color: #f87171; }
   </style>
 </head>
 <body>
+
+  <header class="gnb">
+    <a href="/" class="tit_gnb">경매 신건 크롤링 대시보드</a>
+    <nav class="gnb_nav">
+      <a href="/" class="link_gnb active">대시보드</a>
+      <a href="/history.html" class="link_gnb">크롤링 히스토리</a>
+    </nav>
+  </header>
+
   <div class="container">
-    <h1>대법원 경매 대시보드</h1>
     <p class="subtitle">신건/유찰1회 물건 수집 현황</p>
 
-    <div class="bx_search_info">
-      <span class="search_tag">날짜 <strong id="cond_date2">—</strong></span>
-      <span class="search_tag">법원 <strong>전체</strong></span>
-      <span class="search_tag">용도 <strong>토지 + 건물</strong></span>
-      <span class="search_tag">유찰횟수 <strong>전체 ~ 1회</strong></span>
+    <div class="bx_filter">
+      <div class="filter_group">
+        <span class="lab_filter">날짜</span>
+        <div class="bx_date_range">
+          <input type="date" id="ipt_from_date" class="ipt_date">
+          <span class="bar_range">~</span>
+          <input type="date" id="ipt_to_date" class="ipt_date">
+        </div>
+      </div>
+      <div class="filter_group">
+        <span class="lab_filter">용도</span>
+        <div class="bx_checkboxes">
+          <label class="lab_chk"><input type="checkbox" id="chk_toji" checked> 토지</label>
+          <label class="lab_chk"><input type="checkbox" id="chk_building" checked> 건물</label>
+        </div>
+      </div>
+      <div class="filter_group">
+        <span class="lab_filter">유찰횟수</span>
+        <div class="bx_flbd">
+          <select id="sel_flbd_min" class="sel_flbd">
+            <option value="전체" selected>전체</option>
+            <option value="0회">0회</option>
+            <option value="1회">1회</option>
+          </select>
+          <span class="bar_range">~</span>
+          <select id="sel_flbd_max" class="sel_flbd">
+            <option value="전체">전체</option>
+            <option value="1회" selected>1회</option>
+            <option value="2회">2회</option>
+            <option value="3회">3회</option>
+          </select>
+        </div>
+      </div>
     </div>
 
     <div class="bx_action">
       <button class="btn_parse" id="btn_parse" onclick="startCrawl()">파싱 시작</button>
+      <button class="btn_resume" id="btn_resume" onclick="resumeCrawl()">↩ 이어서 크롤링</button>
       <button class="btn_stop" id="btn_stop" onclick="stopCrawl()" disabled>크롤링 중지</button>
+      <span class="txt_resume_info" id="txt_resume_info"></span>
     </div>
 
-    <!-- 크롤 상태 -->
     <div class="bx_crawl_status">
       <div class="row_status_header">
         <div class="dot_status" id="dot_status"></div>
@@ -365,12 +549,12 @@
       </div>
       <div class="bx_conditions">
         <div class="condition_item"><span class="condition_label">날짜</span><span class="condition_value" id="cond_date">—</span></div>
-        <div class="condition_item"><span class="condition_label">법원</span><span class="condition_value" id="cond_court">전체</span></div>
-        <div class="condition_item"><span class="condition_label">용도</span><span class="condition_value" id="cond_use">토지 + 건물</span></div>
+        <div class="condition_item"><span class="condition_label">법원</span><span class="condition_value">전체</span></div>
+        <div class="condition_item"><span class="condition_label">용도</span><span class="condition_value" id="cond_use_type">토지 + 건물</span></div>
         <div class="condition_item"><span class="condition_label">유찰횟수</span><span class="condition_value" id="cond_flbd">전체 ~ 1회</span></div>
       </div>
       <div class="bx_use_types">
-        <div class="card_use_type" id="card_토지">
+        <div class="card_use_type">
           <div class="tit_use">토지 <span class="badge_current" id="badge_토지" style="display:none;">진행 중</span></div>
           <div class="row_progress">
             <span class="txt_page" id="page_토지">— / —</span>
@@ -385,7 +569,7 @@
             <div class="count_metric"><span class="label">DB업데이트</span><span class="value update" id="dbupdate_토지">—</span></div>
           </div>
         </div>
-        <div class="card_use_type" id="card_건물">
+        <div class="card_use_type">
           <div class="tit_use">건물 <span class="badge_current" id="badge_건물" style="display:none;">진행 중</span></div>
           <div class="row_progress">
             <span class="txt_page" id="page_건물">— / —</span>
@@ -404,7 +588,6 @@
       <div class="txt_finished_at" id="txt_finished_at"></div>
     </div>
 
-    <!-- 로그 -->
     <div class="bx_logs">
       <div class="tit_logs">
         <span>진행 로그</span>
@@ -415,7 +598,6 @@
       </div>
     </div>
 
-    <!-- 수집 현황 -->
     <p class="txt_section">수집된 물건</p>
     <div class="bx_summary" id="bx_summary" style="display:none;">
       <div class="card_count">
@@ -448,8 +630,7 @@
   <script type="module">
     import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
     import {
-      getFirestore, collection, doc,
-      getDocs, orderBy, query, onSnapshot
+      getFirestore, collection, doc, onSnapshot, getDoc
     } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
 
     const firebaseConfig = {
@@ -465,17 +646,35 @@
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
-    // 오늘 KST 날짜 (항상 클라이언트에서 계산)
+    // 체크포인트 확인 — 오늘 날짜 중단 기록이 있으면 재개 버튼 표시
+    const USE_TYPE_LABELS = ['토지', '건물'];
+    async function checkCheckpoint() {
+      try {
+        const snap = await getDoc(doc(db, 'crawl_status', 'checkpoint'));
+        if (!snap.exists()) return;
+        const cp = snap.data();
+        if (cp.status !== 'interrupted' || cp.date !== TODAY) return;
+        const useLabel = USE_TYPE_LABELS[cp.useTypeIndex] ?? `용도${cp.useTypeIndex}`;
+        const resumeBtn = document.getElementById('btn_resume');
+        const resumeInfo = document.getElementById('txt_resume_info');
+        resumeBtn.style.display = 'inline-block';
+        resumeInfo.textContent = `${cp.date} ${useLabel} ${cp.completedPage}p 이후부터`;
+      } catch { /* 무시 */ }
+    }
+    checkCheckpoint();
+
     function todayKST() {
       const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
       return d.toISOString().substring(0, 10).replace(/-/g, '.');
     }
     const TODAY = todayKST();
+    const todayVal = TODAY.replace(/\./g, '-');
+    document.getElementById('ipt_from_date').value = todayVal;
+    document.getElementById('ipt_to_date').value = todayVal;
     document.getElementById('cond_date').textContent = TODAY;
-    document.getElementById('cond_date2').textContent = TODAY;
 
     function formatKSTDateTime(ts) {
-      const date = ts?.toDate?.();
+      const date = ts?.toDate?.() ?? (ts instanceof Date ? ts : null);
       if (!date) return '';
       const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
       const y = kst.getUTCFullYear();
@@ -487,11 +686,10 @@
       return `${y}.${m}.${d} ${hh}:${mm}:${ss}`;
     }
 
-    function normalizeTotalPagesForDisplay(totalCount, totalPages) {
-      return totalPages || null;
+    function escHtml(str) {
+      return (str + '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    // ── 크롤 상태 실시간 구독 ──
     onSnapshot(doc(db, 'crawl_status', 'current'), (snap) => {
       if (!snap.exists()) return;
       const d = snap.data();
@@ -501,25 +699,22 @@
       const dateEl = document.getElementById('txt_crawl_date');
       const finishedAtEl = document.getElementById('txt_finished_at');
 
-      // updatedAt 기준 10분 이상 업데이트 없으면 stuck으로 판단
       const updatedAt = d.updatedAt?.toDate?.()?.getTime() || 0;
       const isStuck = d.isRunning && (Date.now() - updatedAt > 10 * 60 * 1000);
       const isRunning = d.isRunning && !isStuck;
 
       if (isRunning) {
         dotEl.className = 'dot_status running';
-        const cp = d.currentPage || 0;
         const ut = d.currentUseType || '';
         const currentStats = ut ? d.stats?.[ut] : null;
-        const tp = normalizeTotalPagesForDisplay(
-          currentStats?.totalCount ?? d.currentTotalCount,
-          currentStats?.totalPages ?? d.currentTotalPages
-        );
+        const tp = currentStats?.totalPages ?? d.currentTotalPages ?? null;
         const step = currentStats?.processedPages || 0;
+        const cp = d.currentPage || 0;
         stateEl.textContent = (step > 0 && tp && cp > 0)
           ? `크롤링 진행 중 - ${ut} step ${step}) ${cp}p 처리중 (총 ${tp}p)`
           : '크롤링 진행 중';
         document.getElementById('btn_parse').disabled = true;
+        document.getElementById('btn_resume').disabled = true;
         document.getElementById('btn_stop').disabled = !!d.stopRequested;
         document.getElementById('btn_stop').textContent = d.stopRequested ? '중지 요청됨' : '크롤링 중지';
         finishedAtEl.textContent = '';
@@ -527,89 +722,60 @@
         dotEl.className = 'dot_status';
         stateEl.textContent = isStuck ? '⚠️ 응답 없음 (10분 초과)' : d.stopped ? '중지됨' : d.error ? `오류: ${d.error}` : d.isRunning === false ? '완료' : '대기 중';
         document.getElementById('btn_parse').disabled = false;
+        document.getElementById('btn_resume').disabled = false;
         document.getElementById('btn_stop').disabled = true;
         document.getElementById('btn_stop').textContent = '크롤링 중지';
-        const finishedAt = formatKSTDateTime(d.finishedAt);
-        finishedAtEl.textContent = finishedAt ? `최근 크롤링: ${finishedAt}` : '';
+        finishedAtEl.textContent = formatKSTDateTime(d.finishedAt) ? `최근 크롤링: ${formatKSTDateTime(d.finishedAt)}` : '';
+        // 완료 시 재개 버튼 숨김
+        if (d.isRunning === false && !isStuck) {
+          document.getElementById('btn_resume').style.display = 'none';
+          document.getElementById('txt_resume_info').textContent = '';
+        }
       }
 
       dateEl.textContent = `검색일: ${TODAY}`;
 
-      // 용도별 진행률
-      const useTypes = ['토지', '건물'];
-      useTypes.forEach(ut => {
+      ['토지', '건물'].forEach(ut => {
         const s = d.stats?.[ut];
         const isCurrent = d.currentUseType === ut && isRunning;
         document.getElementById(`badge_${ut}`).style.display = isCurrent ? 'inline' : 'none';
 
-        const rawTotalCount = s?.totalCount ?? (isCurrent ? d.currentTotalCount : null);
-        const rawTotalPages = s?.totalPages ?? (isCurrent ? d.currentTotalPages : null);
-        const totalPages = normalizeTotalPagesForDisplay(rawTotalCount, rawTotalPages);
-        const currentPage = isCurrent ? (d.currentPage || s?.currentPage || 0) : (s?.currentPage || 0);
+        const totalPages = s?.totalPages ?? (isCurrent ? d.currentTotalPages : null) ?? null;
         const processedPages = s?.processedPages ?? s?.pages ?? 0;
+        const currentPage = isCurrent ? (d.currentPage || 0) : 0;
         const pct = totalPages ? Math.min(100, Math.round((processedPages / totalPages) * 100)) : 0;
 
         if (currentPage > 0 || processedPages > 0 || s) {
-          document.getElementById(`page_${ut}`).textContent =
-            totalPages
-              ? `${processedPages} / ${totalPages} 페이지`
-              : (isCurrent ? `${currentPage}p 진행 중...` : `${processedPages}p 완료`);
-          const totalCount = rawTotalCount;
-          const crawledItems = s?.crawledItems ?? 0;
-          const newCount = s?.crawledNewItems ?? s?.newItems ?? 0;
-          const failCount = s?.crawledFailItems ?? 0;
-          const dbNewCount = s?.newItems ?? 0;
-          const dbUpdateCount = s?.updatedItems ?? 0;
-          document.getElementById(`items_${ut}`).innerHTML =
-            totalCount !== null
-              ? `총 ${totalCount}건 · 수집 ${crawledItems}/${totalCount}건 · 신건 ${newCount}건 · 1회유찰 ${failCount}건 <br/>DB 신규 ${dbNewCount}건 · 업데이트 ${dbUpdateCount}건`
-              : '';
+          document.getElementById(`page_${ut}`).textContent = totalPages
+            ? `${processedPages} / ${totalPages} 페이지`
+            : isCurrent ? `${currentPage}p 진행 중...` : `${processedPages}p 완료`;
+          const totalCount = s?.totalCount ?? (isCurrent ? d.currentTotalCount : null);
+          document.getElementById(`items_${ut}`).innerHTML = totalCount != null
+            ? `총 ${totalCount}건 · 수집 ${s?.crawledItems ?? 0}/${totalCount}건 · 신건 ${s?.crawledNewItems ?? s?.newItems ?? 0}건 · 1회유찰 ${s?.crawledFailItems ?? 0}건 <br/>DB 신규 ${s?.newItems ?? 0}건 · 업데이트 ${s?.updatedItems ?? 0}건`
+            : '';
           document.getElementById(`bar_${ut}`).style.width = pct + '%';
         } else if (isCurrent) {
           document.getElementById(`page_${ut}`).textContent = '준비 중...';
         }
 
-        const totalPagesForMetric = normalizeTotalPagesForDisplay(
-          s?.totalCount ?? (isCurrent ? d.currentTotalCount : null),
-          s?.totalPages ?? (isCurrent ? d.currentTotalPages : null)
-        );
-        const newCount = s?.crawledNewItems ?? s?.newItems ?? null;
-        const failCount = s?.crawledFailItems ?? null;
-        const dbNewCount = s?.newItems ?? null;
-        const dbUpdateCount = s?.updatedItems ?? null;
-        document.getElementById(`total_${ut}`).textContent = totalPagesForMetric ? `${totalPagesForMetric}p` : '—';
-        document.getElementById(`new_${ut}`).textContent = newCount !== null ? `${newCount}건` : '—';
-        document.getElementById(`fail_${ut}`).textContent = failCount !== null ? `${failCount}건` : '—';
-        document.getElementById(`dbnew_${ut}`).textContent = dbNewCount !== null ? `${dbNewCount}건` : '—';
-        document.getElementById(`dbupdate_${ut}`).textContent = dbUpdateCount !== null ? `${dbUpdateCount}건` : '—';
+        document.getElementById(`total_${ut}`).textContent = totalPages ? `${totalPages}p` : '—';
+        document.getElementById(`new_${ut}`).textContent = s?.crawledNewItems != null ? `${s.crawledNewItems}건` : '—';
+        document.getElementById(`fail_${ut}`).textContent = s?.crawledFailItems != null ? `${s.crawledFailItems}건` : '—';
+        document.getElementById(`dbnew_${ut}`).textContent = s?.newItems != null ? `${s.newItems}건` : '—';
+        document.getElementById(`dbupdate_${ut}`).textContent = s?.updatedItems != null ? `${s.updatedItems}건` : '—';
       });
 
-      // 로그
       if (d.logs?.length > 0) {
-        const logEl = document.getElementById('list_logs');
         document.getElementById('txt_log_count').textContent = `${d.logs.length}건`;
-        logEl.innerHTML = d.logs.map(line => {
+        document.getElementById('list_logs').innerHTML = d.logs.map(line => {
           let cls = 'item_log';
           if (line.includes('완료') || line.includes('종료')) cls += ' log_done';
-          if (
-            line.includes('오류') ||
-            line.includes('실패') ||
-            line.includes('반복') ||
-            line.includes('불가') ||
-            line.includes('미노출') ||
-            line.includes('시간 초과') ||
-            line.includes('크롤링 실패') ||
-            line.includes('폐기') ||
-            line.includes('감지 이상') ||
-            line.includes('총페이지 감지값') ||
-            line.includes('확인하지 못해')
-          ) cls += ' log_err';
+          if (line.includes('오류') || line.includes('실패') || line.includes('시간 초과') || line.includes('크롤링 실패')) cls += ' log_err';
           return `<div class="${cls}">${escHtml(line)}</div>`;
         }).join('');
       }
     });
 
-    // ── 경매 목록 실시간 구독 ──
     let allAuctionsData = [];
     let currentSort = 'collected_desc';
 
@@ -618,42 +784,27 @@
       renderAuctions(allAuctionsData);
     };
 
-    onSnapshot(
-      collection(db, 'auctions'),
-      (snap) => {
-        allAuctionsData = snap.docs.map(d => d.data());
-        renderAuctions(allAuctionsData);
-      }
-    );
+    onSnapshot(collection(db, 'auctions'), (snap) => {
+      allAuctionsData = snap.docs.map(d => d.data());
+      renderAuctions(allAuctionsData);
+    });
 
     function sortData(data) {
       const arr = [...data];
       if (currentSort === 'collected_desc' || currentSort === 'collected_asc') {
         const dir = currentSort === 'collected_desc' ? -1 : 1;
-        return arr.sort((a, b) => {
-          const ta = a.createdAt?.toDate?.()?.getTime() ?? 0;
-          const tb = b.createdAt?.toDate?.()?.getTime() ?? 0;
-          return (tb - ta) * dir;
-        });
-      } else {
-        const dir = currentSort === 'sale_asc' ? 1 : -1;
-        return arr.sort((a, b) => {
-          const da = a.saleDate || '';
-          const db2 = b.saleDate || '';
-          return da < db2 ? -dir : da > db2 ? dir : 0;
-        });
+        return arr.sort((a, b) => ((b.createdAt?.toDate?.()?.getTime() ?? 0) - (a.createdAt?.toDate?.()?.getTime() ?? 0)) * dir);
       }
+      const dir = currentSort === 'sale_asc' ? 1 : -1;
+      return arr.sort((a, b) => ((a.saleDate || '') < (b.saleDate || '') ? -dir : dir));
     }
 
     function renderAuctions(data) {
       const list = document.getElementById('bx_list');
       const summary = document.getElementById('bx_summary');
-      const newItems = data.filter(d => d.status === 0);
-      const failItems = data.filter(d => d.status === 1);
-
       document.getElementById('num_total').textContent = data.length;
-      document.getElementById('num_new').textContent = newItems.length;
-      document.getElementById('num_fail').textContent = failItems.length;
+      document.getElementById('num_new').textContent = data.filter(d => d.status === 0).length;
+      document.getElementById('num_fail').textContent = data.filter(d => d.status === 1).length;
       summary.style.display = data.length > 0 ? 'flex' : 'none';
 
       if (data.length === 0) {
@@ -661,24 +812,24 @@
         return;
       }
 
-      const sorted = sortData(data);
-      list.innerHTML = sorted.map(item => `
-        <div class="item_auction ${item.status === 0 ? '' : 'fail'}">
-          <div>
-            <div class="case_num">${escHtml(item.courtName || '')} · ${escHtml(item.caseNumber || '')} · 물건번호 ${escHtml(item.itemNumber || '1')}</div>
-            <div class="address">${escHtml(item.address || '-')}</div>
-            <div class="use_type">${escHtml(item.useType || '-')} · ${escHtml(item.useTypeCategory || '')}</div>
+      list.innerHTML = sortData(data).map(item => {
+        const createdDate = item.createdAt?.toDate?.() ?? null;
+        return `
+          <div class="item_auction ${item.status === 0 ? '' : 'fail'}">
+            <div>
+              <div class="case_num">${escHtml(item.courtName || '')} · ${escHtml(item.caseNumber || '')} · 물건번호 ${escHtml(item.itemNumber || '1')}</div>
+              <div class="address">${escHtml(item.address || '-')}</div>
+              <div class="use_type">${escHtml(item.useType || '-')} · ${escHtml(item.useTypeCategory || '')}</div>
+            </div>
+            <div class="bx_price">
+              <div class="price">${formatPrice(item.minPrice)}</div>
+              <span class="badge_status ${item.status === 0 ? 'new' : 'fail'}">${item.status === 0 ? '신건' : '유찰 1회'}</span>
+              <div class="sale_date">매각기일 ${escHtml(item.saleDate || '-')}</div>
+              <div class="collected_date">수집일 ${createdDate ? createdDate.toLocaleDateString('ko-KR') : '-'}</div>
+            </div>
           </div>
-          <div class="bx_price">
-            <div class="price">${formatPrice(item.minPrice)}</div>
-            <span class="badge_status ${item.status === 0 ? 'new' : 'fail'}">
-              ${item.status === 0 ? '신건' : '유찰 1회'}
-            </span>
-            <div class="sale_date">매각기일 ${escHtml(item.saleDate || '-')}</div>
-            <div class="collected_date">수집일 ${(item.createdAt?.toDate ? item.createdAt.toDate() : item.updatedAt?.toDate?.()).toLocaleDateString('ko-KR') ?? '-'}</div>
-          </div>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function formatPrice(price) {
@@ -690,32 +841,73 @@
       return price;
     }
 
-    function escHtml(str) {
-      return (str + '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    }
-
     function resetDashboard() {
       ['토지', '건물'].forEach(t => {
         document.getElementById(`page_${t}`).textContent = '— / —';
         document.getElementById(`items_${t}`).textContent = '';
         document.getElementById(`bar_${t}`).style.width = '0%';
-        document.getElementById(`total_${t}`).textContent = '—';
-        document.getElementById(`new_${t}`).textContent = '0건';
-        document.getElementById(`fail_${t}`).textContent = '0건';
-        document.getElementById(`dbnew_${t}`).textContent = '0건';
-        document.getElementById(`dbupdate_${t}`).textContent = '0건';
+        ['total', 'new', 'fail', 'dbnew', 'dbupdate'].forEach(k => {
+          document.getElementById(`${k}_${t}`).textContent = k === 'total' ? '—' : '0건';
+        });
         document.getElementById(`badge_${t}`).style.display = 'none';
       });
       document.getElementById('list_logs').innerHTML = '';
       document.getElementById('txt_log_count').textContent = '';
     }
 
-    window.startCrawl = async () => {
+    window.startCrawl = async function() {
+      const fromDateRaw = document.getElementById('ipt_from_date').value;
+      const toDateRaw = document.getElementById('ipt_to_date').value;
+      const chkToji = document.getElementById('chk_toji').checked;
+      const chkBuilding = document.getElementById('chk_building').checked;
+      const flbdMin = document.getElementById('sel_flbd_min').value;
+      const flbdMax = document.getElementById('sel_flbd_max').value;
+
+      if (!fromDateRaw || !toDateRaw) {
+        alert('날짜를 선택해 주세요.');
+        return;
+      }
+      if (!chkToji && !chkBuilding) {
+        alert('용도를 하나 이상 선택해 주세요.');
+        return;
+      }
+
+      const fromDate = fromDateRaw.replace(/-/g, '.');
+      const toDate = toDateRaw.replace(/-/g, '.');
+      const useTypes = [chkToji && '토지', chkBuilding && '건물'].filter(Boolean).join(',');
+      const useTypeLabel = [chkToji && '토지', chkBuilding && '건물'].filter(Boolean).join(' + ');
+      const dateLabel = fromDate === toDate ? fromDate : `${fromDate} ~ ${toDate}`;
+
+      document.getElementById('btn_parse').disabled = true;
+      document.getElementById('btn_resume').style.display = 'none';
+      document.getElementById('txt_resume_info').textContent = '';
+      document.getElementById('cond_date').textContent = dateLabel;
+      document.getElementById('cond_use_type').textContent = useTypeLabel;
+      document.getElementById('cond_flbd').textContent = `${flbdMin} ~ ${flbdMax}`;
+      resetDashboard();
+
+      const url = new URL('https://triggermanualcrawler-smgpxezlca-du.a.run.app');
+      url.searchParams.set('fromDate', fromDate);
+      url.searchParams.set('toDate', toDate);
+      url.searchParams.set('useTypes', useTypes);
+      url.searchParams.set('flbdMin', flbdMin);
+      url.searchParams.set('flbdMax', flbdMax);
+      try {
+        await fetch(url.toString());
+      } catch {
+        document.getElementById('btn_parse').disabled = false;
+      }
+    };
+
+    window.resumeCrawl = async () => {
+      const btn = document.getElementById('btn_resume');
+      btn.disabled = true;
       document.getElementById('btn_parse').disabled = true;
       resetDashboard();
       try {
-        await fetch('https://triggermanualcrawler-smgpxezlca-du.a.run.app');
-      } catch (e) {
+        await fetch('https://triggermanualcrawler-smgpxezlca-du.a.run.app?mode=daily');
+      } catch {
+        btn.disabled = false;
         document.getElementById('btn_parse').disabled = false;
       }
     };
@@ -726,7 +918,7 @@
       btn.textContent = '중지 요청됨';
       try {
         await fetch('https://stopcrawler-smgpxezlca-du.a.run.app');
-      } catch (e) {
+      } catch {
         btn.disabled = false;
         btn.textContent = '크롤링 중지';
       }

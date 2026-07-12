@@ -171,9 +171,9 @@ function logPagerDebug(stage, debug) {
 }
 
 
-// 오늘 하루치만 수집 (KST 기준)
+// 오늘 기준 14일 후 하루치 수집 (KST 기준)
 function getDateRange() {
-  return { from: getKSTDate(0), to: getKSTDate(0) };
+  return { from: getKSTDate(14), to: getKSTDate(14) };
 }
 
 // 현재 페이지 첫 번째 항목의 docId 반환
@@ -950,6 +950,18 @@ async function extractPageItems(page, useTypeCategory) {
       const minPrice = subRow.querySelector('td:nth-child(2)')?.innerText?.split('\n')[0].trim();
       const statusText = subRow.querySelector('td:nth-child(3)')?.innerText?.trim() || '';
 
+      // 상세 페이지 onclick 추출 (행 전체 또는 셀 버튼/링크)
+      const clickEl = mainRow.querySelector('td button') || mainRow.querySelector('td a[onclick]');
+      const onclickStr = clickEl?.getAttribute('onclick') || mainRow.getAttribute('onclick') || '';
+
+      // onclick에서 파라미터 추출: fn_xxx('p1', 'p2', 'p3') 패턴
+      const fnMatch = onclickStr.match(/\(\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]\s*,\s*['"]([^'"]*)['"]/);
+      let detailUrl = null;
+      if (fnMatch) {
+        // p1=법원코드, p2=사건번호, p3=물건번호 추정
+        detailUrl = `https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151G00.xml&jiwonCd=${encodeURIComponent(fnMatch[1])}&caseNo=${encodeURIComponent(fnMatch[2])}&mntrNo=${encodeURIComponent(fnMatch[3])}`;
+      }
+
       data.push({
         docId,
         courtName,
@@ -963,7 +975,9 @@ async function extractPageItems(page, useTypeCategory) {
         minPrice,
         saleDate: saleDateMatch?.[0] || '',
         status: statusText.includes('유찰') ? 1 : 0,
-        rawStatus: statusText
+        rawStatus: statusText,
+        detailUrl,
+        detailOnclick: onclickStr || null
       });
     }
     return data;
@@ -1010,6 +1024,8 @@ async function saveItems(items) {
       if (existing.caseNumber !== item.caseNumber) patch.caseNumber = item.caseNumber;
       if (!existing.courtName && item.courtName) patch.courtName = item.courtName;
       if (item.saleDate && existing.saleDate !== item.saleDate) patch.saleDate = item.saleDate;
+      if (!existing.detailUrl && item.detailUrl) patch.detailUrl = item.detailUrl;
+      if (!existing.detailOnclick && item.detailOnclick) patch.detailOnclick = item.detailOnclick;
 
       // DB에 이미 있는 물건 — 신건→유찰 전환만 업데이트
       if (existing.status === 0 && item.status === 1) {
@@ -1053,6 +1069,8 @@ async function saveItems(items) {
       saleDate: item.saleDate,
       status: item.status,
       rawStatus: item.rawStatus,
+      detailUrl: item.detailUrl || null,
+      detailOnclick: item.detailOnclick || null,
       createdAt: FieldValue.serverTimestamp()
     });
 
@@ -1071,7 +1089,7 @@ async function saveItems(items) {
 /**
  * 대법원 경매 크롤러 엔진
  */
-async function runAuctionCrawler(mode = 'daily') {
+async function runAuctionCrawler(mode = 'daily', options = {}) {
   const browser = await chromium.launch({
     args: sparticuzChromium.args,
     executablePath: await sparticuzChromium.executablePath(),
@@ -1097,11 +1115,20 @@ async function runAuctionCrawler(mode = 'daily') {
     }
   });
 
-  const { from, to } = getDateRange(mode);
-  const fromStr = formatDate(from);
-  const toStr = formatDate(to);
+  let fromStr, toStr;
+  if (options.fromDate) {
+    fromStr = options.fromDate;
+    toStr = options.toDate || options.fromDate;
+  } else {
+    const { from, to } = getDateRange();
+    fromStr = formatDate(from);
+    toStr = formatDate(to);
+  }
   const startedAt = new Date();
   const stats = {};
+  const activeUseTypes = (options.useTypes && options.useTypes.length > 0) ? options.useTypes : USE_TYPES;
+  const activeFlbdMin = options.flbdMin || '전체';
+  const activeFlbdMax = options.flbdMax || '1회';
   const crawlLogs = [];
   const statusRef = db.collection('crawl_status').doc('current');
   const pushStatus = async (patch) => {
@@ -1138,7 +1165,7 @@ async function runAuctionCrawler(mode = 'daily') {
     const checkpoint = mode === 'bulk' ? null : await loadCheckpoint(fromStr);
     const resumeUseTypeIndex = checkpoint?.useTypeIndex ?? 0;
     const resumeFromPage = checkpoint ? Math.max(1, checkpoint.completedPage - 1) : null;
-    const initialStats = USE_TYPES.reduce((acc, useType) => {
+    const initialStats = activeUseTypes.reduce((acc, useType) => {
       acc[useType] = emptyUseTypeStats();
       return acc;
     }, {});
@@ -1174,9 +1201,9 @@ async function runAuctionCrawler(mode = 'daily') {
       await pushLog(resumeMsg);
     }
 
-    for (let useTypeIdx = 0; useTypeIdx < USE_TYPES.length; useTypeIdx++) {
+    for (let useTypeIdx = 0; useTypeIdx < activeUseTypes.length; useTypeIdx++) {
       await checkStopRequested();
-      const useTypeLabel = USE_TYPES[useTypeIdx];
+      const useTypeLabel = activeUseTypes[useTypeIdx];
       stats[useTypeLabel] = emptyUseTypeStats();
 
       // 체크포인트: 이미 완료된 용도 건너뜀
@@ -1190,11 +1217,11 @@ async function runAuctionCrawler(mode = 'daily') {
       // 용도별로 페이지 새로 로드 (검색 후 Nexacro가 폼을 DOM에서 제거하므로)
       await page.goto('https://www.courtauction.go.kr/pgj/index.on?w2xPath=/pgj/ui/pgj100/PGJ151F00.xml', { waitUntil: 'load', timeout: 120000 });
       await page.waitForTimeout(15000);
-      await page.waitForSelector('#mf_wfm_mainFrame_sbx_rletLclLst', { timeout: 30000 });
+      await page.waitForSelector('#mf_wfm_mainFrame_sbx_rletLclLst', { timeout: 60000 });
       await page.waitForTimeout(1000);
 
       // 법원/용도/유찰횟수 설정 (change 이벤트 포함해야 Nexacro 내부 모델 갱신됨)
-      await page.evaluate(({ useType }) => {
+      await page.evaluate(({ useType, flbdMin, flbdMax }) => {
         const setSelectByText = (id, text, fallbackIndex = null) => {
           const el = document.getElementById(id);
           if (!el) return false;
@@ -1221,9 +1248,9 @@ async function runAuctionCrawler(mode = 'daily') {
 
         setSelectByText('mf_wfm_mainFrame_sbx_rletCortOfc', '전체', 0); // 법원
         setSelectByText('mf_wfm_mainFrame_sbx_rletLclLst', useType);    // 용도
-        setSelectByText('mf_wfm_mainFrame_sbx_rletFlbdCntMin', '전체', 0); // 유찰횟수 최소
-        setSelectByText('mf_wfm_mainFrame_sbx_rletFlbdCntMax', '1회');  // 유찰횟수 최대
-      }, { useType: useTypeLabel });
+        setSelectByText('mf_wfm_mainFrame_sbx_rletFlbdCntMin', flbdMin, 0); // 유찰횟수 최소
+        setSelectByText('mf_wfm_mainFrame_sbx_rletFlbdCntMax', flbdMax);  // 유찰횟수 최대
+      }, { useType: useTypeLabel, flbdMin: activeFlbdMin, flbdMax: activeFlbdMax });
       await page.waitForTimeout(500);
 
       // 실제 적용된 검색 조건 확인
@@ -1480,7 +1507,8 @@ async function runAuctionCrawler(mode = 'daily') {
       totalUpdatedItems,
       success: true,
       startedAt,
-      finishedAt: FieldValue.serverTimestamp()
+      finishedAt: FieldValue.serverTimestamp(),
+      logs: [...crawlLogs]
     });
 
     return { success: true, totalNewItems, totalUpdatedItems };
@@ -1510,7 +1538,8 @@ async function runAuctionCrawler(mode = 'daily') {
         stats,
         totalNewItems,
         totalUpdatedItems,
-        finishedAt: FieldValue.serverTimestamp()
+        finishedAt: FieldValue.serverTimestamp(),
+        logs: [...crawlLogs]
       });
       return { success: false, stopped: true, totalNewItems, totalUpdatedItems, stats };
     }
@@ -1522,7 +1551,8 @@ async function runAuctionCrawler(mode = 'daily') {
       mode,
       success: false,
       error: error.message,
-      finishedAt: FieldValue.serverTimestamp()
+      finishedAt: FieldValue.serverTimestamp(),
+      logs: [...crawlLogs]
     });
     throw error;
   } finally {
@@ -1531,23 +1561,86 @@ async function runAuctionCrawler(mode = 'daily') {
   }
 }
 
+async function triggerCrawlHttp(label) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    await fetch('https://triggermanualcrawler-smgpxezlca-du.a.run.app?mode=daily', {
+      signal: controller.signal
+    });
+  } catch (e) {
+    if (e.name !== 'AbortError') throw e;
+    // AbortError는 정상 — 서버가 요청을 수신했으므로 크롤링은 계속 진행됨
+  } finally {
+    clearTimeout(timer);
+  }
+  logger.info(`${label} HTTP 트리거 요청 전송 완료`);
+}
+
 /**
- * 매일 새벽 3시 자동 스케줄러
+ * 매일 새벽 1시 자동 크롤링
  */
 exports.dailyAuctionCrawler = onSchedule({
+  schedule: '0 1 * * *',
+  timeZone: 'Asia/Seoul',
+  region: 'asia-northeast3',
+  memory: '256MiB',
+  timeoutSeconds: 60
+}, async () => {
+  logger.info('[새벽 1시] 정기 크롤링 HTTP 트리거 호출');
+  try {
+    await triggerCrawlHttp('[새벽 1시]');
+  } catch (err) {
+    logger.error('[새벽 1시 스케줄 에러]', err);
+  }
+});
+
+async function retryIfNeeded(label) {
+  const today = formatDate(getKSTDate(0));
+  logger.info(`${label} 오늘(${today}) 성공 기록 확인 중`);
+  try {
+    const snap = await db.collection('auction_auto')
+      .where('searchDate', '==', today)
+      .where('success', '==', true)
+      .limit(1)
+      .get();
+
+    if (!snap.empty) {
+      logger.info(`${label} 오늘(${today}) 이미 성공한 크롤링 있음 — 건너뜀`);
+      return;
+    }
+
+    logger.info(`${label} 오늘(${today}) 성공 기록 없음 — HTTP 트리거 재실행`);
+    await triggerCrawlHttp(label);
+  } catch (err) {
+    logger.error(`${label} 스케줄 에러`, err);
+  }
+}
+
+/**
+ * 새벽 2시 1차 재시도 — 1시 크롤링 실패/미완료 시
+ */
+exports.dailyAuctionCrawlerRetry = onSchedule({
+  schedule: '0 2 * * *',
+  timeZone: 'Asia/Seoul',
+  region: 'asia-northeast3',
+  memory: '256MiB',
+  timeoutSeconds: 60
+}, async () => {
+  await retryIfNeeded('[새벽 2시 재시도]');
+});
+
+/**
+ * 새벽 3시 2차 재시도 — 1시·2시 모두 실패/미완료 시
+ */
+exports.dailyAuctionCrawlerRetry2 = onSchedule({
   schedule: '0 3 * * *',
   timeZone: 'Asia/Seoul',
   region: 'asia-northeast3',
-  memory: '2GiB',
-  timeoutSeconds: 1800
+  memory: '256MiB',
+  timeoutSeconds: 60
 }, async () => {
-  logger.info('정기 새벽 3시 신건 수집 스케줄러 구동');
-  try {
-    const result = await runAuctionCrawler('daily');
-    logger.info(`[정기 스케줄 성공] 신규 ${result.totalNewItems}건 / 업데이트 ${result.totalUpdatedItems}건 완료.`);
-  } catch (err) {
-    logger.error('[정기 스케줄 에러]', err);
-  }
+  await retryIfNeeded('[새벽 3시 재시도]');
 });
 
 /**
@@ -1566,9 +1659,20 @@ exports.triggerManualCrawler = onRequest({
     return;
   }
 
-  logger.info('수동 수집 명령 요청 수신');
+  // 스케줄러가 mode=daily 로 호출할 경우 자동 모드로 실행
+  const mode = req.query.mode === 'daily' ? 'daily' : 'bulk';
+  const options = {};
+  if (req.query.fromDate) options.fromDate = req.query.fromDate;
+  if (req.query.toDate) options.toDate = req.query.toDate;
+  if (req.query.useTypes) {
+    const types = req.query.useTypes.split(',').filter(t => ['토지', '건물'].includes(t));
+    if (types.length > 0) options.useTypes = types;
+  }
+  if (req.query.flbdMin) options.flbdMin = req.query.flbdMin;
+  if (req.query.flbdMax) options.flbdMax = req.query.flbdMax;
+  logger.info(`수집 명령 요청 수신 (mode: ${mode})`, options);
   try {
-    const result = await runAuctionCrawler('bulk');
+    const result = await runAuctionCrawler(mode, options);
     if (result.stopped) {
       res.status(200).send({
         success: false,

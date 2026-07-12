@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>크롤링 히스토리 | 경매 신건 크롤링</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+
+    /* ── 헤더 ── */
+    .gnb {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #1a2332;
+      border-bottom: 1px solid #2d3f55;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      height: 56px;
+    }
+
+    .tit_gnb {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      text-decoration: none;
+      letter-spacing: -0.01em;
+      margin-right: auto;
+    }
+
+    .gnb_nav {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .link_gnb {
+      padding: 6px 14px;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #64748b;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .link_gnb:hover { background: #253347; color: #cbd5e1; }
+    .link_gnb.active { background: #1d3a5f; color: #93c5fd; font-weight: 600; }
+
+    /* ── 컨테이너 ── */
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 28px 20px 48px;
+    }
+
+    /* ── 게시판 헤더 ── */
+    .bx_board_top {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      margin-bottom: 18px;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .tit_board {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .txt_board_count {
+      font-size: 12px;
+      color: #475569;
+      margin-top: 4px;
+    }
+    .txt_board_count strong { color: #94a3b8; font-weight: 600; }
+
+    /* ── 필터 바 ── */
+    .bx_filter {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .bx_filter_group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .txt_filter_label {
+      font-size: 11px;
+      color: #475569;
+      margin-right: 4px;
+      white-space: nowrap;
+    }
+
+    .btn_filter {
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid #334155;
+      background: transparent;
+      color: #64748b;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .btn_filter:hover { border-color: #475569; color: #94a3b8; }
+    .btn_filter.active {
+      background: #1d3a5f;
+      border-color: #2d5b8f;
+      color: #93c5fd;
+      font-weight: 600;
+    }
+    .btn_filter.active.success { background: #14532d; border-color: #166534; color: #22c55e; }
+    .btn_filter.active.stopped { background: #422006; border-color: #78350f; color: #f59e0b; }
+    .btn_filter.active.error   { background: #450a0a; border-color: #7f1d1d; color: #f87171; }
+
+    .divider_filter {
+      width: 1px;
+      height: 18px;
+      background: #334155;
+    }
+
+    /* ── 테이블 헤더 ── */
+    .row_board_header {
+      display: grid;
+      grid-template-columns: 48px 1fr 90px 64px 70px 72px 80px 80px 28px;
+      gap: 0;
+      padding: 10px 16px;
+      background: #141c27;
+      border: 1px solid #273344;
+      border-radius: 8px 8px 0 0;
+      font-size: 11px;
+      font-weight: 700;
+      color: #475569;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .col_num { text-align: center; }
+    .col_datetime {}
+    .col_search_date { text-align: center; }
+    .col_mode { text-align: center; }
+    .col_result { text-align: center; }
+    .col_new { text-align: right; }
+    .col_update { text-align: right; }
+    .col_elapsed { text-align: right; }
+    .col_arrow { text-align: center; }
+
+    /* ── 게시판 아이템 ── */
+    .bx_board { border: 1px solid #273344; border-top: none; border-radius: 0 0 8px 8px; overflow: hidden; }
+
+    .item_board { border-bottom: 1px solid #1a2535; }
+    .item_board:last-child { border-bottom: none; }
+
+    .row_board {
+      display: grid;
+      grid-template-columns: 48px 1fr 90px 64px 70px 72px 80px 80px 28px;
+      gap: 0;
+      padding: 13px 16px;
+      cursor: pointer;
+      transition: background 0.12s;
+      align-items: center;
+    }
+    .row_board:hover { background: #1a2535; }
+    .row_board.open { background: #151e2d; }
+
+    .txt_board_num {
+      font-size: 12px;
+      color: #334155;
+      text-align: center;
+    }
+
+    .bx_board_datetime {}
+    .txt_board_date {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+      display: block;
+    }
+    .txt_board_time {
+      font-size: 11px;
+      color: #475569;
+      display: block;
+      margin-top: 1px;
+    }
+
+    .txt_board_search_date {
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+    }
+
+    .badge_mode {
+      display: block;
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 0;
+    }
+    .badge_mode.auto { color: #818cf8; }
+    .badge_mode.manual { color: #94a3b8; }
+
+    .badge_result {
+      display: block;
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 10px;
+      margin: 0 auto;
+      width: fit-content;
+    }
+    .badge_result.success { background: #14532d; color: #22c55e; }
+    .badge_result.stopped { background: #422006; color: #f59e0b; }
+    .badge_result.error   { background: #450a0a; color: #f87171; }
+
+    .txt_board_new {
+      font-size: 13px;
+      font-weight: 700;
+      color: #22c55e;
+      text-align: right;
+    }
+    .txt_board_update {
+      font-size: 13px;
+      font-weight: 700;
+      color: #38bdf8;
+      text-align: right;
+    }
+    .txt_board_elapsed {
+      font-size: 12px;
+      color: #64748b;
+      text-align: right;
+    }
+
+    .ico_board_arr {
+      font-size: 10px;
+      color: #334155;
+      text-align: center;
+      transition: transform 0.2s;
+    }
+    .row_board.open .ico_board_arr { transform: rotate(180deg); }
+
+    /* ── 아코디언 ── */
+    .bx_board_accordion {
+      display: none;
+      background: #0d1420;
+      border-top: 1px solid #1a2535;
+      padding: 14px 16px 16px;
+    }
+    .bx_board_accordion.open { display: block; }
+
+    .row_accordion_types {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .card_accordion_type {
+      background: #0f1117;
+      border: 1px solid #273344;
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+
+    .tit_accordion_type {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .row_accordion_page {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .txt_accordion_page {
+      font-size: 13px;
+      font-weight: 600;
+      color: #e2e8f0;
+    }
+    .txt_accordion_items {
+      font-size: 11px;
+      color: #22c55e;
+      line-height: 1.5;
+      text-align: right;
+    }
+
+    .accordion_progress_wrap {
+      height: 4px;
+      background: #334155;
+      border-radius: 2px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .accordion_progress_fill {
+      height: 100%;
+      background: #3b82f6;
+      border-radius: 2px;
+    }
+
+    .row_accordion_counts {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid #1a2535;
+    }
+
+    .stat_accordion {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .stat_accordion .label { font-size: 9px; color: #64748b; }
+    .stat_accordion .value { font-size: 12px; font-weight: 700; color: #e2e8f0; }
+    .stat_accordion .value.green  { color: #22c55e; }
+    .stat_accordion .value.amber  { color: #f59e0b; }
+    .stat_accordion .value.blue   { color: #38bdf8; }
+
+    .txt_accordion_error {
+      margin-top: 10px;
+      font-size: 11px;
+      color: #f87171;
+      background: #1c0e0e;
+      border: 1px solid #450a0a;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: 'Consolas', monospace;
+      word-break: break-all;
+    }
+
+    /* ── 아코디언 로그 ── */
+    .bx_accordion_logs {
+      margin-top: 12px;
+      background: #0a0f18;
+      border: 1px solid #1a2535;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .tit_accordion_logs {
+      padding: 8px 14px;
+      font-size: 10px;
+      font-weight: 700;
+      color: #334155;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border-bottom: 1px solid #1a2535;
+    }
+
+    .list_accordion_logs {
+      padding: 8px 0;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .list_accordion_logs::-webkit-scrollbar { width: 3px; }
+    .list_accordion_logs::-webkit-scrollbar-thumb { background: #273344; border-radius: 2px; }
+
+    .item_accordion_log {
+      padding: 3px 14px;
+      font-size: 11px;
+      font-family: 'Consolas', 'D2Coding', monospace;
+      color: #475569;
+      line-height: 1.65;
+    }
+    .item_accordion_log.log_done { color: #22c55e; }
+    .item_accordion_log.log_err  { color: #f87171; }
+
+    /* ── 빈 상태 / 로딩 ── */
+    .bx_board_empty {
+      padding: 60px 20px;
+      text-align: center;
+      color: #334155;
+      font-size: 14px;
+    }
+
+    .bx_loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 60px 20px;
+      color: #475569;
+      font-size: 13px;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2px solid #334155;
+      border-top-color: #3b82f6;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 더보기 ── */
+    .bx_load_more {
+      text-align: center;
+      padding-top: 20px;
+    }
+    .btn_load_more {
+      padding: 9px 28px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #64748b;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn_load_more:hover { background: #253347; color: #94a3b8; }
+    .btn_load_more:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    @media (max-width: 860px) {
+      .row_board_header,
+      .row_board {
+        grid-template-columns: 36px 1fr 70px 60px 26px;
+      }
+      .col_search_date,
+      .col_elapsed,
+      .col_new,
+      .col_update,
+      .txt_board_search_date,
+      .txt_board_elapsed,
+      .txt_board_new,
+      .txt_board_update { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      .bx_filter { gap: 8px; }
+      .divider_filter { display: none; }
+      .row_accordion_types { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="gnb">
+    <a href="/" class="tit_gnb">경매 신건 크롤링 대시보드</a>
+    <nav class="gnb_nav">
+      <a href="/" class="link_gnb">대시보드</a>
+      <a href="/history.html" class="link_gnb active">크롤링 히스토리</a>
+    </nav>
+  </header>
+
+  <div class="container">
+    <div class="bx_board_top">
+      <div>
+        <h2 class="tit_board">크롤링 히스토리</h2>
+        <p class="txt_board_count" id="txt_board_count">불러오는 중...</p>
+      </div>
+      <div class="bx_filter">
+        <div class="bx_filter_group">
+          <span class="txt_filter_label">모드</span>
+          <button class="btn_filter active" data-filter-mode="all"    onclick="setModeFilter('all')">전체</button>
+          <button class="btn_filter"        data-filter-mode="auto"   onclick="setModeFilter('auto')">자동</button>
+          <button class="btn_filter"        data-filter-mode="manual" onclick="setModeFilter('manual')">수동</button>
+        </div>
+        <div class="divider_filter"></div>
+        <div class="bx_filter_group">
+          <span class="txt_filter_label">결과</span>
+          <button class="btn_filter active"          data-filter-result="all"     onclick="setResultFilter('all')">전체</button>
+          <button class="btn_filter active success"  data-filter-result="success" onclick="setResultFilter('success')">성공</button>
+          <button class="btn_filter active stopped"  data-filter-result="stopped" onclick="setResultFilter('stopped')">중지</button>
+          <button class="btn_filter active error"    data-filter-result="error"   onclick="setResultFilter('error')">오류</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="row_board_header">
+      <span class="col_num">번호</span>
+      <span class="col_datetime">완료일시</span>
+      <span class="col_search_date">검색일</span>
+      <span class="col_mode">모드</span>
+      <span class="col_result">결과</span>
+      <span class="col_new">신규</span>
+      <span class="col_update">업데이트</span>
+      <span class="col_elapsed">소요시간</span>
+      <span class="col_arrow"></span>
+    </div>
+
+    <div class="bx_board" id="bx_board">
+      <div class="bx_loading"><div class="spinner"></div>히스토리를 불러오는 중...</div>
+    </div>
+
+    <div class="bx_load_more" id="bx_load_more" style="display:none;">
+      <button class="btn_load_more" id="btn_load_more" onclick="loadMore()">더 불러오기</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js';
+    import {
+      getFirestore, collection,
+      query, orderBy, limit, startAfter, getDocs, onSnapshot
+    } from 'https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js';
+
+    const firebaseConfig = {
+      apiKey: 'AIzaSyAc58bjCEar4BjXnJQCL_N5KxszR1aNOnA',
+      authDomain: 'auction-e613e.firebaseapp.com',
+      projectId: 'auction-e613e',
+      storageBucket: 'auction-e613e.firebasestorage.app',
+      messagingSenderId: '807486537128',
+      appId: '1:807486537128:web:103b89341082f1aad5f19d',
+      measurementId: 'G-NW4B9FDF99'
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const PAGE_SIZE = 30;
+    let allRecords = [];
+    let lastDoc = null;
+    let hasMore = false;
+    let modeFilter = 'all';
+    let resultFilter = 'all';
+
+    function escHtml(str) {
+      return (str + '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function tsToDate(val) {
+      if (!val) return null;
+      if (typeof val.toDate === 'function') return val.toDate();
+      if (val instanceof Date) return val;
+      return null;
+    }
+
+    function formatKSTDate(ts) {
+      const date = tsToDate(ts);
+      if (!date) return '—';
+      const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+      return `${kst.getUTCFullYear()}.${String(kst.getUTCMonth() + 1).padStart(2, '0')}.${String(kst.getUTCDate()).padStart(2, '0')}`;
+    }
+
+    function formatKSTTime(ts) {
+      const date = tsToDate(ts);
+      if (!date) return '';
+      const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+      return `${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}:${String(kst.getUTCSeconds()).padStart(2, '0')}`;
+    }
+
+    function calcElapsed(startedAt, finishedAt) {
+      const start = tsToDate(startedAt)?.getTime() ?? null;
+      const end   = tsToDate(finishedAt)?.getTime() ?? null;
+      if (!start || !end || end <= start) return '—';
+      const ms = end - start;
+      const mins = Math.floor(ms / 60000);
+      const secs = Math.floor((ms % 60000) / 1000);
+      return mins > 0 ? `${mins}분 ${secs}초` : `${secs}초`;
+    }
+
+    function getResultState(d) {
+      if (d.stopped) return 'stopped';
+      if (d.success) return 'success';
+      return 'error';
+    }
+
+    function getModeState(d) {
+      return (d.mode === 'daily' || d.mode === 'auto') ? 'auto' : 'manual';
+    }
+
+    function passFilter(d) {
+      const mode = getModeState(d);
+      const result = getResultState(d);
+      if (modeFilter !== 'all' && mode !== modeFilter) return false;
+      if (resultFilter !== 'all' && result !== resultFilter) return false;
+      return true;
+    }
+
+    function renderBoard() {
+      const board = document.getElementById('bx_board');
+      const filtered = allRecords.filter(({ data }) => passFilter(data));
+      const totalAll = allRecords.length;
+      const totalFiltered = filtered.length;
+
+      const countEl = document.getElementById('txt_board_count');
+      countEl.innerHTML = totalFiltered === totalAll
+        ? `전체 <strong>${totalAll}건</strong>`
+        : `<strong>${totalFiltered}건</strong> / 전체 ${totalAll}건`;
+
+      if (filtered.length === 0) {
+        board.innerHTML = `<div class="bx_board_empty">조건에 맞는 기록이 없습니다.</div>`;
+        return;
+      }
+
+      board.innerHTML = filtered.map(({ data: d, index }, i) => {
+        const num = totalAll - index;
+        const date = formatKSTDate(d.finishedAt);
+        const time = formatKSTTime(d.finishedAt);
+        const searchDate = d.searchDate || '—';
+        const modeState = getModeState(d);
+        const modeLabel = modeState === 'auto' ? '자동' : '수동';
+        const resultState = getResultState(d);
+        const resultLabel = resultState === 'success' ? '성공' : resultState === 'stopped' ? '중지' : '오류';
+        const newCount = d.totalNewItems ?? 0;
+        const updCount = d.totalUpdatedItems ?? 0;
+        const elapsed = calcElapsed(d.startedAt, d.finishedAt);
+
+        const stats = d.stats || {};
+        const useTypes = Object.keys(stats);
+
+        const statsHtml = useTypes.length > 0 ? `
+          <div class="row_accordion_types">
+            ${useTypes.map(ut => {
+              const s = stats[ut] || {};
+              const totalPages = s.totalPages ?? null;
+              const processedPages = s.processedPages ?? s.pages ?? 0;
+              const totalCount = s.totalCount ?? null;
+              const crawledItems = s.crawledItems ?? 0;
+              const crawledNew = s.crawledNewItems ?? s.newItems ?? 0;
+              const crawledFail = s.crawledFailItems ?? 0;
+              const dbNew = s.newItems ?? 0;
+              const dbUpdate = s.updatedItems ?? 0;
+              const pct = totalPages ? Math.min(100, Math.round((processedPages / totalPages) * 100)) : 100;
+              const itemsLine = totalCount != null
+                ? `총 ${totalCount}건 · 수집 ${crawledItems}/${totalCount}건 · 신건 ${crawledNew}건 · 1회유찰 ${crawledFail}건<br>DB 신규 ${dbNew}건 · 업데이트 ${dbUpdate}건`
+                : '';
+              return `
+                <div class="card_accordion_type">
+                  <div class="tit_accordion_type">${escHtml(ut)}</div>
+                  <div class="row_accordion_page">
+                    <span class="txt_accordion_page">${processedPages} / ${totalPages ?? '?'} 페이지</span>
+                    <span class="txt_accordion_items">${itemsLine}</span>
+                  </div>
+                  <div class="accordion_progress_wrap">
+                    <div class="accordion_progress_fill" style="width:${pct}%"></div>
+                  </div>
+                  <div class="row_accordion_counts">
+                    <div class="stat_accordion">
+                      <span class="label">총페이지</span>
+                      <span class="value">${totalPages != null ? totalPages + 'p' : '—'}</span>
+                    </div>
+                    <div class="stat_accordion">
+                      <span class="label">신건</span>
+                      <span class="value green">${crawledNew}건</span>
+                    </div>
+                    <div class="stat_accordion">
+                      <span class="label">유찰1회</span>
+                      <span class="value amber">${crawledFail}건</span>
+                    </div>
+                    <div class="stat_accordion">
+                      <span class="label">DB신규</span>
+                      <span class="value green">${dbNew}건</span>
+                    </div>
+                    <div class="stat_accordion">
+                      <span class="label">DB업데이트</span>
+                      <span class="value blue">${dbUpdate}건</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : '<div style="color:#334155;font-size:12px;padding:4px 0;">용도별 통계 없음</div>';
+
+        const errorHtml = d.error
+          ? `<div class="txt_accordion_error">${escHtml(d.error)}</div>`
+          : '';
+
+        const logs = d.logs ?? [];
+        const logsHtml = logs.length > 0 ? `
+          <div class="bx_accordion_logs">
+            <div class="tit_accordion_logs">진행 로그 (${logs.length}건)</div>
+            <div class="list_accordion_logs">
+              ${logs.map(line => {
+                let cls = 'item_accordion_log';
+                if (line.includes('완료') || line.includes('종료')) cls += ' log_done';
+                if (line.includes('오류') || line.includes('실패') || line.includes('시간 초과') || line.includes('크롤링 실패')) cls += ' log_err';
+                return `<div class="${cls}">${escHtml(line)}</div>`;
+              }).join('')}
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <div class="item_board">
+            <div class="row_board" onclick="toggleRow(this)">
+              <span class="txt_board_num col_num">${num}</span>
+              <div class="bx_board_datetime col_datetime">
+                <span class="txt_board_date">${escHtml(date)}</span>
+                <span class="txt_board_time">${escHtml(time)}</span>
+              </div>
+              <span class="txt_board_search_date col_search_date">${escHtml(searchDate)}</span>
+              <span class="badge_mode ${modeState} col_mode">${modeLabel}</span>
+              <span class="col_result"><span class="badge_result ${resultState}">${resultLabel}</span></span>
+              <span class="txt_board_new col_new">${newCount}건</span>
+              <span class="txt_board_update col_update">${updCount}건</span>
+              <span class="txt_board_elapsed col_elapsed">${escHtml(elapsed)}</span>
+              <span class="ico_board_arr col_arrow">▾</span>
+            </div>
+            <div class="bx_board_accordion">
+              ${statsHtml}
+              ${errorHtml}
+              ${logsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.toggleRow = function(rowEl) {
+      const accordion = rowEl.nextElementSibling;
+      const isOpen = accordion.classList.contains('open');
+      accordion.classList.toggle('open', !isOpen);
+      rowEl.classList.toggle('open', !isOpen);
+    };
+
+    window.setModeFilter = function(value) {
+      modeFilter = value;
+      document.querySelectorAll('[data-filter-mode]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.filterMode === value);
+      });
+      renderBoard();
+    };
+
+    window.setResultFilter = function(value) {
+      resultFilter = value;
+      document.querySelectorAll('[data-filter-result]').forEach(btn => {
+        const btnValue = btn.dataset.filterResult;
+        if (value === 'all') {
+          btn.classList.add('active');
+        } else {
+          btn.classList.toggle('active', btnValue === value || btnValue === 'all');
+        }
+      });
+      renderBoard();
+    };
+
+    async function loadInitial() {
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'auction_auto'), orderBy('finishedAt', 'desc'), limit(PAGE_SIZE + 1))
+        );
+
+        const docs = snap.docs;
+        hasMore = docs.length > PAGE_SIZE;
+        const sliced = hasMore ? docs.slice(0, PAGE_SIZE) : docs;
+        lastDoc = sliced[sliced.length - 1];
+
+        allRecords = sliced.map((doc, i) => ({ data: doc.data(), index: i }));
+        renderBoard();
+
+        document.getElementById('bx_load_more').style.display = hasMore ? 'block' : 'none';
+      } catch (e) {
+        document.getElementById('bx_board').innerHTML =
+          `<div class="bx_board_empty" style="color:#f87171;">로드 실패: ${escHtml(e.message)}</div>`;
+      }
+    }
+
+    window.loadMore = async function() {
+      if (!lastDoc || !hasMore) return;
+      const btn = document.getElementById('btn_load_more');
+      btn.disabled = true;
+      btn.textContent = '불러오는 중...';
+
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'auction_auto'), orderBy('finishedAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE + 1))
+        );
+
+        const docs = snap.docs;
+        hasMore = docs.length > PAGE_SIZE;
+        const sliced = hasMore ? docs.slice(0, PAGE_SIZE) : docs;
+        lastDoc = sliced[sliced.length - 1];
+
+        const startIndex = allRecords.length;
+        allRecords = [
+          ...allRecords,
+          ...sliced.map((doc, i) => ({ data: doc.data(), index: startIndex + i }))
+        ];
+        renderBoard();
+
+        btn.disabled = false;
+        btn.textContent = '더 불러오기';
+        document.getElementById('bx_load_more').style.display = hasMore ? 'block' : 'none';
+      } catch (e) {
+        btn.disabled = false;
+        btn.textContent = '더 불러오기';
+      }
+    };
+
+    // 신규 크롤링 완료 시 목록 맨 위에 자동 추가
+    onSnapshot(
+      query(collection(db, 'auction_auto'), orderBy('finishedAt', 'desc'), limit(1)),
+      (snap) => {
+        if (snap.empty || allRecords.length === 0) return;
+        const newest = snap.docs[0].data();
+        const newestTs = newest.finishedAt?.toDate?.()?.getTime() ?? 0;
+        const currentNewestTs = allRecords[0]?.data?.finishedAt?.toDate?.()?.getTime() ?? 0;
+        if (newestTs > currentNewestTs) {
+          allRecords = [{ data: newest, index: 0 }, ...allRecords.map(r => ({ ...r, index: r.index + 1 }))];
+          renderBoard();
+        }
+      }
+    );
+
+    loadInitial();
+  </script>
+</body>
+</html>

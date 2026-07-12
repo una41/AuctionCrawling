@@ -9,5 +9,9 @@ service cloud.firestore {
       allow read: if true;
       allow write: if false;
     }
+    match /auction_auto/{document=**} {
+      allow read: if true;
+      allow write: if false;
+    }
   }
 }
