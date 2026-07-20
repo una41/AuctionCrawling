@@ -168,7 +168,7 @@
 
     .row_board {
       display: grid;
-      grid-template-columns: 48px 1fr 90px 64px 70px 72px 80px 80px 28px;
+      grid-template-columns: 48px 1fr 170px 64px 70px 72px 80px 80px 28px;
       gap: 0;
       padding: 13px 16px;
       cursor: pointer;
@@ -489,7 +489,7 @@
     <div class="row_board_header">
       <span class="col_num">번호</span>
       <span class="col_datetime">완료일시</span>
-      <span class="col_search_date">검색일</span>
+      <span class="col_search_date">검색기간</span>
       <span class="col_mode">모드</span>
       <span class="col_result">결과</span>
       <span class="col_new">신규</span>
@@ -607,7 +607,14 @@
         const num = totalAll - index;
         const date = formatKSTDate(d.finishedAt);
         const time = formatKSTTime(d.finishedAt);
-        const searchDate = d.searchDate || '—';
+        let searchDate;
+        if (d.fromDate && d.toDate && d.fromDate !== d.toDate) {
+          searchDate = `${d.fromDate} ~ ${d.toDate}`;
+        } else if (d.fromDate) {
+          searchDate = d.fromDate;
+        } else {
+          searchDate = d.searchDate || '—';
+        }
         const modeState = getModeState(d);
         const modeLabel = modeState === 'auto' ? '자동' : '수동';
         const resultState = getResultState(d);

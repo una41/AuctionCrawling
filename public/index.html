@@ -100,6 +100,20 @@
     .btn_stop:hover { background: #b91c1c; }
     .btn_stop:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
 
+    .btn_daily {
+      padding: 10px 24px;
+      background: #0f766e;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn_daily:hover { background: #0d9488; }
+    .btn_daily:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
+
     .btn_resume {
       padding: 10px 20px;
       background: #0d3d2a;
@@ -402,6 +416,24 @@
     }
 
     /* ── 필터 영역 ── */
+    .bx_subtype_selects {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .sel_subtype {
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      border-radius: 7px;
+      padding: 5px 10px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .sel_subtype:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
     .bx_filter {
       display: flex;
       flex-wrap: wrap;
@@ -501,6 +533,13 @@
 
     <div class="bx_filter">
       <div class="filter_group">
+        <span class="lab_filter">페이지</span>
+        <div class="bx_checkboxes">
+          <label class="lab_chk"><input type="radio" name="rad_crawler_type" value="scheduled" checked> 매각예정물건</label>
+          <label class="lab_chk"><input type="radio" name="rad_crawler_type" value="auction"> 경매물건상세</label>
+        </div>
+      </div>
+      <div class="filter_group">
         <span class="lab_filter">날짜</span>
         <div class="bx_date_range">
           <input type="date" id="ipt_from_date" class="ipt_date">
@@ -508,12 +547,13 @@
           <input type="date" id="ipt_to_date" class="ipt_date">
         </div>
       </div>
-      <div class="filter_group">
-        <span class="lab_filter">용도</span>
-        <div class="bx_checkboxes">
-          <label class="lab_chk"><input type="checkbox" id="chk_toji" checked> 토지</label>
-          <label class="lab_chk"><input type="checkbox" id="chk_building" checked> 건물</label>
-        </div>
+      <div class="filter_group" id="filter_group_year">
+        <span class="lab_filter">사건연도</span>
+        <select id="sel_case_year" class="sel_flbd">
+          <option value="2026" selected>2026</option>
+          <option value="2025">2025</option>
+          <option value="2024">2024</option>
+        </select>
       </div>
       <div class="filter_group">
         <span class="lab_filter">유찰횟수</span>
@@ -532,9 +572,33 @@
           </select>
         </div>
       </div>
+      <div class="filter_group">
+        <span class="lab_filter">용도</span>
+        <div class="bx_checkboxes">
+          <label class="lab_chk"><input type="checkbox" id="chk_toji" checked> 토지</label>
+          <div class="bx_subtype_selects">
+            <select id="sel_land_subtype" class="sel_subtype">
+              <option value="지목">지목</option>
+            </select>
+          </div>
+        </div>
+        <div class="bx_checkboxes" style="margin-left: 8px;">
+          <label class="lab_chk"><input type="checkbox" id="chk_building" checked> 건물</label>
+          <div class="bx_subtype_selects">
+            <select id="sel_building_subtype" class="sel_subtype">
+              <option value="전체">전체</option> 
+              <option value="주거용건물">주거용건물</option>
+              <option value="상업용및업무용">상업용및업무용</option>
+              <option value="산업용및기타특수용">산업용및기타특수용</option>
+              <option value="용도복합용">용도복합용</option>
+            </select>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="bx_action">
+      <button class="btn_daily" id="btn_daily" onclick="dailyCrawl()">전체 파싱 시작</button>
       <button class="btn_parse" id="btn_parse" onclick="startCrawl()">파싱 시작</button>
       <button class="btn_resume" id="btn_resume" onclick="resumeCrawl()">↩ 이어서 크롤링</button>
       <button class="btn_stop" id="btn_stop" onclick="stopCrawl()" disabled>크롤링 중지</button>
@@ -586,6 +650,11 @@
         </div>
       </div>
       <div class="txt_finished_at" id="txt_finished_at"></div>
+    </div>
+
+    <div id="debug_screenshot_wrap" style="display:none; margin-bottom:16px;">
+      <div style="font-size:12px; color:#475569; margin-bottom:6px;">검색 결과 스크린샷</div>
+      <img id="debug_screenshot" style="max-width:100%; border-radius:8px; border:1px solid #2d3f55;" alt="크롤러 스크린샷" />
     </div>
 
     <div class="bx_logs">
@@ -645,6 +714,8 @@
 
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
+    let crawlInFlight = false;
+    let serverIsRunning = false;
 
     // 체크포인트 확인 — 오늘 날짜 중단 기록이 있으면 재개 버튼 표시
     const USE_TYPE_LABELS = ['토지', '건물'];
@@ -661,17 +732,45 @@
         resumeInfo.textContent = `${cp.date} ${useLabel} ${cp.completedPage}p 이후부터`;
       } catch { /* 무시 */ }
     }
-    checkCheckpoint();
-
-    function todayKST() {
-      const d = new Date(Date.now() + 9 * 60 * 60 * 1000);
-      return d.toISOString().substring(0, 10).replace(/-/g, '.');
+    function kstNow() {
+      return new Date(Date.now() + 9 * 60 * 60 * 1000);
     }
-    const TODAY = todayKST();
-    const todayVal = TODAY.replace(/\./g, '-');
-    document.getElementById('ipt_from_date').value = todayVal;
-    document.getElementById('ipt_to_date').value = todayVal;
-    document.getElementById('cond_date').textContent = TODAY;
+    function addDays(base, days) {
+      const d = new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
+      return d.toISOString().substring(0, 10); // YYYY-MM-DD
+    }
+    function formatDotDate(value) {
+      return value.replace(/-/g, '.');
+    }
+    function formatDateLabel(fromValue, toValue) {
+      const fromDate = formatDotDate(fromValue);
+      const toDate = formatDotDate(toValue);
+      return fromDate === toDate ? fromDate : `${fromDate} ~ ${toDate}`;
+    }
+
+    const todayValue = addDays(kstNow(), 0);
+    let currentSearchDateLabel = '';
+
+    function setDashboardDateRange(crawlerType) {
+      const fromEl = document.getElementById('ipt_from_date');
+      const toEl = document.getElementById('ipt_to_date');
+      const isAuctionDetail = crawlerType === 'auction';
+      const minDate = isAuctionDetail ? todayValue : addDays(kstNow(), 15);
+      const maxDate = isAuctionDetail ? addDays(kstNow(), 14) : addDays(kstNow(), 60);
+
+      fromEl.min = minDate;
+      fromEl.max = maxDate;
+      toEl.min = minDate;
+      toEl.max = maxDate;
+      fromEl.value = minDate;
+      toEl.value = maxDate;
+
+      currentSearchDateLabel = formatDateLabel(fromEl.value, toEl.value);
+      document.getElementById('cond_date').textContent = currentSearchDateLabel;
+    }
+    setDashboardDateRange(document.querySelector('input[name="rad_crawler_type"]:checked')?.value || 'scheduled');
+    const TODAY = formatDotDate(todayValue);
+    checkCheckpoint();
 
     function formatKSTDateTime(ts) {
       const date = ts?.toDate?.() ?? (ts instanceof Date ? ts : null);
@@ -702,6 +801,7 @@
       const updatedAt = d.updatedAt?.toDate?.()?.getTime() || 0;
       const isStuck = d.isRunning && (Date.now() - updatedAt > 10 * 60 * 1000);
       const isRunning = d.isRunning && !isStuck;
+      serverIsRunning = isRunning;
 
       if (isRunning) {
         dotEl.className = 'dot_status running';
@@ -713,6 +813,7 @@
         stateEl.textContent = (step > 0 && tp && cp > 0)
           ? `크롤링 진행 중 - ${ut} step ${step}) ${cp}p 처리중 (총 ${tp}p)`
           : '크롤링 진행 중';
+        document.getElementById('btn_daily').disabled = true;
         document.getElementById('btn_parse').disabled = true;
         document.getElementById('btn_resume').disabled = true;
         document.getElementById('btn_stop').disabled = !!d.stopRequested;
@@ -721,8 +822,9 @@
       } else {
         dotEl.className = 'dot_status';
         stateEl.textContent = isStuck ? '⚠️ 응답 없음 (10분 초과)' : d.stopped ? '중지됨' : d.error ? `오류: ${d.error}` : d.isRunning === false ? '완료' : '대기 중';
-        document.getElementById('btn_parse').disabled = false;
-        document.getElementById('btn_resume').disabled = false;
+        document.getElementById('btn_daily').disabled = false;
+        document.getElementById('btn_parse').disabled = crawlInFlight;
+        document.getElementById('btn_resume').disabled = crawlInFlight;
         document.getElementById('btn_stop').disabled = true;
         document.getElementById('btn_stop').textContent = '크롤링 중지';
         finishedAtEl.textContent = formatKSTDateTime(d.finishedAt) ? `최근 크롤링: ${formatKSTDateTime(d.finishedAt)}` : '';
@@ -733,46 +835,81 @@
         }
       }
 
-      dateEl.textContent = `검색일: ${TODAY}`;
+      dateEl.textContent = `검색일: ${currentSearchDateLabel || TODAY}`;
 
       ['토지', '건물'].forEach(ut => {
-        const s = d.stats?.[ut];
+        // 파싱 시작 직후(crawlInFlight)이고 아직 백엔드가 isRunning:true 안 올렸으면 이전 결과 숨김
+        const s = (crawlInFlight && !isRunning) ? null : d.stats?.[ut];
         const isCurrent = d.currentUseType === ut && isRunning;
         document.getElementById(`badge_${ut}`).style.display = isCurrent ? 'inline' : 'none';
 
         const totalPages = s?.totalPages ?? (isCurrent ? d.currentTotalPages : null) ?? null;
         const processedPages = s?.processedPages ?? s?.pages ?? 0;
-        const currentPage = isCurrent ? (d.currentPage || 0) : 0;
+        const currentPage = isCurrent ? (s?.currentPage || d.currentPage || 0) : (s?.currentPage || 0);
         const pct = totalPages ? Math.min(100, Math.round((processedPages / totalPages) * 100)) : 0;
 
-        if (currentPage > 0 || processedPages > 0 || s) {
-          document.getElementById(`page_${ut}`).textContent = totalPages
-            ? `${processedPages} / ${totalPages} 페이지`
-            : isCurrent ? `${currentPage}p 진행 중...` : `${processedPages}p 완료`;
+        // 선택 안 된 타입(s===null): 완료 후에도 잔류 표시 제거
+        if (s === null) {
+          document.getElementById(`page_${ut}`).textContent = '—';
+          document.getElementById(`items_${ut}`).innerHTML = '';
+          document.getElementById(`bar_${ut}`).style.width = '0%';
+          document.getElementById(`total_${ut}`).textContent = '—';
+          document.getElementById(`new_${ut}`).textContent = '—';
+          document.getElementById(`fail_${ut}`).textContent = '—';
+          document.getElementById(`dbnew_${ut}`).textContent = '—';
+          document.getElementById(`dbupdate_${ut}`).textContent = '—';
+          return;
+        }
+
+        // 아직 시작 안 된 타입: stats 있지만 totalCount도 processedPages도 0인 상태
+        const isPending = isRunning && !isCurrent && processedPages === 0 && s?.totalCount == null;
+
+        if (isPending) {
+          // 크롤링 대기 중 — 이전 값 지우고 준비중 표시
+          document.getElementById(`page_${ut}`).textContent = '준비 중...';
+          document.getElementById(`items_${ut}`).innerHTML = '';
+          document.getElementById(`bar_${ut}`).style.width = '0%';
+          document.getElementById(`total_${ut}`).textContent = '—';
+          document.getElementById(`new_${ut}`).textContent = '—';
+          document.getElementById(`fail_${ut}`).textContent = '—';
+          document.getElementById(`dbnew_${ut}`).textContent = '—';
+          document.getElementById(`dbupdate_${ut}`).textContent = '—';
+        } else if (currentPage > 0 || processedPages > 0 || s?.totalCount != null || s?.newItems > 0) {
           const totalCount = s?.totalCount ?? (isCurrent ? d.currentTotalCount : null);
+          const displayPage = currentPage || processedPages;
+          document.getElementById(`page_${ut}`).textContent = totalPages
+            ? `${displayPage} / ${totalPages} 페이지`
+            : isCurrent ? `${currentPage}p 진행 중...` : processedPages > 0 ? `${processedPages}p 완료` : '완료';
           document.getElementById(`items_${ut}`).innerHTML = totalCount != null
             ? `총 ${totalCount}건 · 수집 ${s?.crawledItems ?? 0}/${totalCount}건 · 신건 ${s?.crawledNewItems ?? s?.newItems ?? 0}건 · 1회유찰 ${s?.crawledFailItems ?? 0}건 <br/>DB 신규 ${s?.newItems ?? 0}건 · 업데이트 ${s?.updatedItems ?? 0}건`
-            : '';
+            : `DB 신규 ${s?.newItems ?? 0}건 · 업데이트 ${s?.updatedItems ?? 0}건`;
           document.getElementById(`bar_${ut}`).style.width = pct + '%';
+          document.getElementById(`total_${ut}`).textContent = totalPages ? `${totalPages}p` : '—';
+          document.getElementById(`new_${ut}`).textContent = s?.crawledNewItems != null ? `${s.crawledNewItems}건` : (s?.newItems != null ? `${s.newItems}건` : '—');
+          document.getElementById(`fail_${ut}`).textContent = s?.crawledFailItems != null ? `${s.crawledFailItems}건` : '—';
+          document.getElementById(`dbnew_${ut}`).textContent = s?.newItems != null ? `${s.newItems}건` : '—';
+          document.getElementById(`dbupdate_${ut}`).textContent = s?.updatedItems != null ? `${s.updatedItems}건` : '—';
         } else if (isCurrent) {
           document.getElementById(`page_${ut}`).textContent = '준비 중...';
         }
-
-        document.getElementById(`total_${ut}`).textContent = totalPages ? `${totalPages}p` : '—';
-        document.getElementById(`new_${ut}`).textContent = s?.crawledNewItems != null ? `${s.crawledNewItems}건` : '—';
-        document.getElementById(`fail_${ut}`).textContent = s?.crawledFailItems != null ? `${s.crawledFailItems}건` : '—';
-        document.getElementById(`dbnew_${ut}`).textContent = s?.newItems != null ? `${s.newItems}건` : '—';
-        document.getElementById(`dbupdate_${ut}`).textContent = s?.updatedItems != null ? `${s.updatedItems}건` : '—';
       });
 
-      if (d.logs?.length > 0) {
+      if (d.debugScreenshot && !(crawlInFlight && !isRunning)) {
+        document.getElementById('debug_screenshot').src = d.debugScreenshot;
+        document.getElementById('debug_screenshot_wrap').style.display = 'block';
+      }
+
+      if (d.logs?.length > 0 && !(crawlInFlight && !isRunning)) {
         document.getElementById('txt_log_count').textContent = `${d.logs.length}건`;
         document.getElementById('list_logs').innerHTML = d.logs.map(line => {
           let cls = 'item_log';
           if (line.includes('완료') || line.includes('종료')) cls += ' log_done';
           if (line.includes('오류') || line.includes('실패') || line.includes('시간 초과') || line.includes('크롤링 실패')) cls += ' log_err';
+          if (line.includes('알림창')) cls += ' log_err';
           return `<div class="${cls}">${escHtml(line)}</div>`;
         }).join('');
+      } else if (!d.isRunning) {
+        document.getElementById('list_logs').innerHTML = '<div class="item_log" style="color:#475569;">로그가 없습니다. (크롤러가 시작되지 않았거나 오류로 종료되었을 수 있습니다)</div>';
       }
     });
 
@@ -853,6 +990,8 @@
       });
       document.getElementById('list_logs').innerHTML = '';
       document.getElementById('txt_log_count').textContent = '';
+      document.getElementById('debug_screenshot_wrap').style.display = 'none';
+      document.getElementById('debug_screenshot').src = '';
     }
 
     window.startCrawl = async function() {
@@ -862,21 +1001,39 @@
       const chkBuilding = document.getElementById('chk_building').checked;
       const flbdMin = document.getElementById('sel_flbd_min').value;
       const flbdMax = document.getElementById('sel_flbd_max').value;
+      const crawlerType = document.querySelector('input[name="rad_crawler_type"]:checked')?.value || 'scheduled';
+      const buildingSubtypeVal = crawlerType === 'scheduled' ? document.getElementById('sel_building_subtype').value : '';
+      const landSubtypeVal = crawlerType === 'scheduled' ? document.getElementById('sel_land_subtype').value : '';
+      const buildingSubtypes = (buildingSubtypeVal && buildingSubtypeVal !== '전체') ? buildingSubtypeVal : '';
+      const landSubtypes = landSubtypeVal || '';
 
       if (!fromDateRaw || !toDateRaw) {
         alert('날짜를 선택해 주세요.');
+        return;
+      }
+      if (fromDateRaw > toDateRaw) {
+        alert('시작일은 종료일보다 늦을 수 없습니다.');
+        return;
+      }
+      if (fromDateRaw < document.getElementById('ipt_from_date').min || toDateRaw > document.getElementById('ipt_to_date').max) {
+        const limitLabel = formatDateLabel(document.getElementById('ipt_from_date').min, document.getElementById('ipt_to_date').max);
+        alert(`선택한 항목은 ${limitLabel} 범위 안에서 검색해 주세요.`);
         return;
       }
       if (!chkToji && !chkBuilding) {
         alert('용도를 하나 이상 선택해 주세요.');
         return;
       }
+      const selectedYears = crawlerType === 'scheduled'
+        ? [document.getElementById('sel_case_year').value]
+        : [];
 
       const fromDate = fromDateRaw.replace(/-/g, '.');
       const toDate = toDateRaw.replace(/-/g, '.');
       const useTypes = [chkToji && '토지', chkBuilding && '건물'].filter(Boolean).join(',');
       const useTypeLabel = [chkToji && '토지', chkBuilding && '건물'].filter(Boolean).join(' + ');
       const dateLabel = fromDate === toDate ? fromDate : `${fromDate} ~ ${toDate}`;
+      currentSearchDateLabel = dateLabel;
 
       document.getElementById('btn_parse').disabled = true;
       document.getElementById('btn_resume').style.display = 'none';
@@ -887,15 +1044,27 @@
       resetDashboard();
 
       const url = new URL('https://triggermanualcrawler-smgpxezlca-du.a.run.app');
+      url.searchParams.set('crawlerType', crawlerType);
       url.searchParams.set('fromDate', fromDate);
       url.searchParams.set('toDate', toDate);
       url.searchParams.set('useTypes', useTypes);
       url.searchParams.set('flbdMin', flbdMin);
       url.searchParams.set('flbdMax', flbdMax);
-      try {
-        await fetch(url.toString());
-      } catch {
+      if (buildingSubtypes) url.searchParams.set('buildingSubtypes', buildingSubtypes);
+      if (landSubtypes) url.searchParams.set('landSubtypes', landSubtypes);
+      if (selectedYears.length > 0) url.searchParams.set('caseYears', selectedYears.join(','));
+      crawlInFlight = true;
+      document.getElementById('btn_parse').textContent = '요청 전송 중...';
+      document.getElementById('list_logs').innerHTML = '<div class="item_log">크롤링 시작 요청을 전송했습니다. 상태 갱신을 기다리는 중...</div>';
+      fetch(url.toString(), { keepalive: true }).catch((e) => {
+        console.warn('크롤링 시작 요청 응답 오류:', e.name || e.message);
+      });
+      crawlInFlight = false;
+      document.getElementById('btn_parse').textContent = '파싱 시작';
+      // 재시도 실패해도 서버에서 이미 크롤링이 시작됐다면 버튼 비활성 유지 (다음 상태 갱신이 이어서 반영)
+      if (!serverIsRunning) {
         document.getElementById('btn_parse').disabled = false;
+        document.getElementById('btn_resume').disabled = false;
       }
     };
 
@@ -909,6 +1078,47 @@
       } catch {
         btn.disabled = false;
         document.getElementById('btn_parse').disabled = false;
+      }
+    };
+
+    function updateSubtypeVisibility() {
+      const isScheduled = document.querySelector('input[name="rad_crawler_type"]:checked')?.value === 'scheduled';
+      const chkToji = document.getElementById('chk_toji').checked;
+      const chkBuilding = document.getElementById('chk_building').checked;
+      document.getElementById('sel_building_subtype').disabled = !(isScheduled && chkBuilding);
+      document.getElementById('sel_land_subtype').disabled = !(isScheduled && chkToji);
+      document.getElementById('filter_group_year').style.display = isScheduled ? 'flex' : 'none';
+    }
+    document.querySelectorAll('input[name="rad_crawler_type"]').forEach(el => el.addEventListener('change', () => {
+      setDashboardDateRange(el.value);
+      updateSubtypeVisibility();
+    }));
+    document.getElementById('chk_toji').addEventListener('change', updateSubtypeVisibility);
+    document.getElementById('chk_building').addEventListener('change', updateSubtypeVisibility);
+    ['ipt_from_date', 'ipt_to_date'].forEach(id => {
+      document.getElementById(id).addEventListener('change', () => {
+        const fromValue = document.getElementById('ipt_from_date').value;
+        const toValue = document.getElementById('ipt_to_date').value;
+        if (!fromValue || !toValue) return;
+        currentSearchDateLabel = formatDateLabel(fromValue, toValue);
+        document.getElementById('cond_date').textContent = currentSearchDateLabel;
+      });
+    });
+    updateSubtypeVisibility();
+
+    window.dailyCrawl = async function() {
+      const btn = document.getElementById('btn_daily');
+      btn.disabled = true;
+      btn.textContent = '요청 중...';
+      try {
+        await fetch('https://triggerscheduledcrawler-smgpxezlca-du.a.run.app?crawlMode=daily');
+      } catch {
+        // fire-and-forget
+      }
+      btn.textContent = '전체 파싱 시작';
+      // 연결이 끊겨도 서버에서 이미 크롤링이 시작됐다면 버튼 비활성 유지 (다음 상태 갱신이 이어서 반영)
+      if (!serverIsRunning) {
+        btn.disabled = false;
       }
     };
 
